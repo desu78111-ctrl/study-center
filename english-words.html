@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0072b5">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>베스티안 영단어</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -21,6 +24,8 @@ header{background:var(--blue);color:#fff;border-bottom:5px solid var(--yellow)}
 .brand{font-weight:900;font-size:20px;letter-spacing:-.01em;margin:0}
 .brand small{display:block;font-weight:500;font-size:12.5px;color:#d6e1ea;letter-spacing:0}
 #home-link{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer}
+/* 학생 센터로 돌아가기 (홈 화면 앱으로 열면 브라우저의 뒤로 가기 버튼이 없다) */
+#center-link{display:inline-block;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;text-decoration:none}#center-link[hidden]{display:none}
 #modeLabel{display:inline-block;background:var(--yellow);color:#004f80;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:700;margin-top:4px}
 #books{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
 #books button{flex:none;border:0;border-radius:10px 10px 0 0;padding:9px 14px;background:rgba(255,255,255,.14);color:#e7f0f7;font-weight:700;font-size:14.5px;cursor:pointer}
@@ -93,7 +98,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
   <div class="wrap">
     <div class="top">
       <div><p class="brand">베스티안 영단어<small>회마다 단어를 외우고 시험 · 90% 이상이면 다음 회가 열려요</small></p><span id="modeLabel" hidden>선생님용 · 모든 회 열림</span></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div id="vWho" hidden></div><button type="button" id="home-link">내 학습표</button></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div id="vWho" hidden></div><a id="center-link" href="bestian-student.html">← 학생 센터</a><button type="button" id="home-link">내 학습표</button></div>
     </div>
     <nav id="books" role="tablist" aria-label="단어장"></nav>
   </div>
@@ -395,6 +400,7 @@ window.__vocabStart = function () {
     const lock = v === 'test' && lockedNow(); // 시험 중에는 뒤로·단어장 탭·내 학습표가 없다
     $('#books').hidden = lock;
     $('#home-link').hidden = lock;
+    $('#center-link').hidden = lock || MODE === 'teacher';
     $('#test .back').hidden = lock;
     window.scrollTo(0, 0);
   }

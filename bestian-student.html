@@ -8,7 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="베스티안">
-<link rel="apple-touch-icon" href="logo.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>베스티안 학생 센터</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -118,6 +121,13 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 /* 숨김 표시(hidden)가 display:flex에 덮이지 않게 한다 (덮이면 빈 노란 띠가 계속 보인다) */
 .mbanner[hidden]{display:none!important}
 .mbanner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff8d6;border:1px solid #e8d27a;color:#6a5300;border-radius:10px;padding:10px 14px;font-size:14.5px}
+/* 홈 화면 앱 설치 안내 (숨김 표시가 display에 덮이지 않게 [hidden]을 따로 둔다) */
+.appins[hidden],.appfoot[hidden],.appins [hidden]{display:none!important}
+.appins{background:#fff8d6;border-bottom:1px solid #e8d27a;color:#4d3d00}
+.appins .in{max-width:1080px;margin:0 auto;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.appins .tx{display:grid;gap:3px;flex:1;min-width:220px;font-size:14px;line-height:1.5}.appins .tx b{font-size:15.5px;color:#3a2e00}
+.appins .bt{display:flex;gap:6px;flex-wrap:wrap}.appins .btn.g{background:#fff;border:1px solid #e8d27a}
+.appfoot{text-align:center;margin:4px 0 28px}.appfoot button{border:0;background:none;color:var(--mute);text-decoration:underline;font:inherit;font-size:13.5px;cursor:pointer;padding:10px}
 </style>
 </head>
 <body>
@@ -128,6 +138,12 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 <nav aria-label="메뉴"><div class="in">
   <a href="#planner">스케줄러</a><a href="#desk">🙋 데스크</a><a href="#history">한국사</a><a href="english-words.html">영단어</a><a href="#korean">매삼비 매삼문</a><a href="#rules">일과표·규칙</a><a href="bestian-live-seats.html">온라인 실시간</a><a href="bestian-live-seats.html#rank">순위</a><a href="#league">🏃 순공 마라톤</a>
 </div></nav>
+
+<!-- 홈 화면 앱 설치 안내: 갤럭시는 [설치], 아이폰은 누르는 순서, 카카오톡 등 앱 안에서는 다른 브라우저로 열기. 이미 앱으로 열었으면 안 보인다 -->
+<div class="appins" id="appInstall" hidden role="region" aria-label="앱 설치 안내"><div class="in">
+  <div class="tx"><b id="appInstallT"></b><span id="appInstallD"></span></div>
+  <div class="bt"><button type="button" class="btn sm" id="appInstallGo" hidden>설치</button><a class="btn sm" id="appInstallOpen" hidden>다른 브라우저로 열기</a><button type="button" class="btn g sm" id="appInstallX">닫기</button></div>
+</div></div>
 
 <main>
 <section class="view" id="v-login" hidden>
@@ -210,6 +226,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
   <div class="g2"><div class="panel"><img src="timetable.png" alt="겨울방학 하루 일과표"></div><div class="panel" style="display:grid;gap:12px"><img src="agreement1.png" alt="규칙 동의서 1쪽"><img src="agreement2.png" alt="규칙 동의서 2쪽"></div></div>
 </div></section>
 </main>
+<p class="appfoot" id="appFoot" hidden><button type="button" id="appInstallShow">📲 홈 화면에 앱으로 추가하는 방법</button></p>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-nick.js"></script>
@@ -639,6 +656,49 @@ async function tick(){var m=me(),id=m?String(m.id):null;if(id===cur)return;if(Da
   if(!N.ok()){cur=null;failAt=Date.now();return}            // 닉네임 표가 아직 없거나 연결 실패 → 막지 않고 다음에 다시 확인
   if(!N.get(id))open(false);else chip()}
 tick();setInterval(tick,1000);
+})();
+</script>
+<script>
+/* ===== 홈 화면 앱 설치 안내 =====
+   앱 정보는 manifest.json, 아이콘은 icon-*.png. 설치 자체는 브라우저가 하고, 여기서는 누르는 길만 알려 준다.
+   - 갤럭시(크롬·삼성 인터넷): 브라우저가 '설치할 수 있다'는 신호(beforeinstallprompt)를 주면 [설치] 버튼을 보여 준다
+   - 아이폰: 브라우저가 대신 눌러 줄 수 없어서 공유 버튼 → '홈 화면에 추가' 순서를 알려 준다
+   - 카카오톡 등 다른 앱 안: 설치가 안 되므로 바깥 브라우저로 여는 버튼을 준다 */
+(function(){
+"use strict";
+var box=document.getElementById('appInstall');if(!box)return;
+var $=function(i){return document.getElementById(i)},foot=$('appFoot');
+var ua=navigator.userAgent||'',KEY='bs_app_hide',DAYS=30,deferred=null;
+function standalone(){try{return window.navigator.standalone===true||!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)}catch(e){return false}}
+function closedByUser(){try{var t=+localStorage.getItem(KEY)||0;return t>0&&Date.now()-t<DAYS*864e5}catch(e){return false}}
+var isIOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var isAndroid=/Android/.test(ua),inKakao=/KAKAOTALK/i.test(ua);
+var inApp=inKakao||/NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|; wv\)/i.test(ua);
+var TITLE='📲 베스티안을 휴대폰 앱처럼 쓸 수 있어요';
+var TEXT={
+  prompt:[TITLE,'[설치]를 누르면 홈 화면에 베스티안 아이콘이 생겨요. 다음부터는 아이콘만 누르면 바로 열려요.'],
+  ios:[TITLE,'공유 버튼(네모에서 화살표가 위로 나온 모양)을 누른 다음 ‘홈 화면에 추가’를 누르세요. 다음부터는 홈 화면의 베스티안 아이콘으로 열면 돼요.'],
+  kakao:['📲 앱으로 설치하려면 다른 브라우저로 열어 주세요','카카오톡 안에서는 홈 화면에 추가할 수 없어요. 아래 버튼이 안 되면 화면 구석의 ⋮(아이폰은 공유 버튼)을 눌러 ‘다른 브라우저로 열기’를 고르세요.'],
+  inappA:['📲 앱으로 설치하려면 크롬으로 열어 주세요','지금 이 앱 안에서는 홈 화면에 추가할 수 없어요. 아래 버튼이 안 되면 메뉴에서 ‘다른 브라우저로 열기’를 고르세요.'],
+  inappI:['📲 앱으로 설치하려면 사파리로 열어 주세요','지금 이 앱 안에서는 홈 화면에 추가할 수 없어요. 메뉴에서 ‘Safari로 열기’(또는 ‘기본 브라우저로 열기’)를 누른 뒤 다시 해 주세요.'],
+  manual:[TITLE,'브라우저 메뉴(⋮ 또는 ≡)에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 누르세요. 메뉴에 없으면 이미 설치되어 있는 거예요.']};
+function hide(){box.hidden=true}
+function show(mode,force){if(standalone()){hide();return}if(!force&&closedByUser())return;
+  var t=TEXT[mode]||TEXT.manual;$('appInstallT').textContent=t[0];$('appInstallD').textContent=t[1];
+  $('appInstallGo').hidden=mode!=='prompt';
+  var o=$('appInstallOpen'),here=location.href.split('#')[0];
+  if(mode==='kakao'){o.href='kakaotalk://web/openExternal?url='+encodeURIComponent(here);o.hidden=false}
+  else if(mode==='inappA'){o.href='intent://'+location.host+location.pathname+location.search+'#Intent;scheme='+location.protocol.replace(':','')+';package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(here)+';end';o.textContent='크롬으로 열기';o.hidden=false}
+  else o.hidden=true;
+  box.hidden=false}
+function pick(){return inKakao?'kakao':inApp?(isAndroid?'inappA':'inappI'):deferred?'prompt':isIOS?'ios':'manual'}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;if(!inApp)show('prompt')});
+window.addEventListener('appinstalled',function(){deferred=null;hide()});
+$('appInstallGo').addEventListener('click',function(){var d=deferred;if(!d)return;deferred=null;hide();
+  try{d.prompt();Promise.resolve(d.userChoice).catch(function(){})}catch(e){}});
+$('appInstallX').addEventListener('click',function(){hide();try{localStorage.setItem(KEY,String(Date.now()))}catch(e){}});
+if(foot){foot.hidden=standalone();$('appInstallShow').addEventListener('click',function(){show(pick(),true);window.scrollTo(0,0)})}   /* 안내는 맨 위 메뉴 바로 아래에 있다 (메뉴 줄이 화면 위에 붙어 다니므로 맨 위로 올려야 가려지지 않는다) */
+if(standalone())hide();else if(inApp||isIOS)show(pick());   /* 갤럭시·컴퓨터는 브라우저 신호를 기다린다 */
 })();
 </script>
 </body>
