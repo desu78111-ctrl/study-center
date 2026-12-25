@@ -102,6 +102,18 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 #dkPop .box.call{border-top-color:var(--red)}#dkPop .box.notice{border-top-color:var(--yellow)}
 #dkPop .box small{color:var(--mute);font-weight:700}#dkPop .box p{margin:0;font-size:20px;font-weight:900;white-space:pre-wrap;word-break:break-word}
 #dkUp .box{border-top-color:var(--yellow);background:#fffdf3}#dkUp .cd{font-size:56px;font-weight:900;color:var(--amber);font-variant-numeric:tabular-nums}
+/* 나가기 허락 */
+.dk-leave{display:grid;gap:10px;text-align:center;justify-items:center;border:2px solid var(--line)}.dk-leave[hidden],#lvPill[hidden]{display:none}
+.dk-leave .big{border:0;border-radius:14px;background:var(--blue);color:#fff;font-weight:900;font-size:19px;padding:16px 26px;cursor:pointer;width:100%;max-width:460px}
+.dk-leave .t1{font-size:20px;font-weight:900}.dk-leave .cd{font-size:44px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
+.dk-leave.free{background:#e3f6ec;border-color:#9fd3b4}.dk-leave.free .t1{color:var(--green)}
+.dk-leave.wait{background:#fff8d6;border-color:#e8d27a}.dk-leave.wait .t1{color:#6a5300}
+.dk-leave.out{background:#e3f6ec;border-color:var(--green)}.dk-leave.out .t1,.dk-leave.out .cd{color:var(--green)}
+.dk-leave.late{background:#fde8ea;border-color:var(--red)}.dk-leave.late .t1,.dk-leave.late .cd{color:var(--red)}
+.dk-leave .no2{background:#fde8ea;color:var(--red);border-radius:10px;padding:8px 14px;font-weight:900}
+.dk-leave .dk-chips{justify-content:center}.dk-leave .inp{width:100%;max-width:460px}
+#lvPill{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);z-index:20;background:var(--green);color:#fff;border-radius:999px;padding:8px 18px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.2);text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+#lvPill.wait{background:#8a6a00}#lvPill.late{background:var(--red)}
 /* 식사 주문 */
 .meal{display:grid;gap:10px}
 .mopts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(min-width:700px){.mopts{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -184,6 +196,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 
 <section class="view" id="v-desk" hidden><div class="wrap">
   <div class="title"><h2>데스크 요청</h2><span>누르면 데스크 컴퓨터에 바로 떠요 · 데스크 답장도 여기로 와요</span></div>
+  <div class="panel dk-leave" id="dkLeave" hidden aria-live="polite"></div>
   <div class="panel dk-wake" id="dkWake"></div>
   <button type="button" id="mealJump" class="mjump"><b>🍱 식사 주문</b><span id="mealJumpSt">오늘 메뉴 보기</span></button>
   <div class="dk-btns">
@@ -231,6 +244,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-nick.js"></script>
 <script src="bestian-hansot.js"></script>
+<script src="bestian-leave.js"></script>
 <script>
 (function(){
 "use strict";
@@ -434,6 +448,7 @@ boot();
 </script>
 
 <!-- ===== 데스크 연결: 요청 보내기 · 깨우기 · 데스크 메시지 (모든 탭에서 동작) ===== -->
+<a id="lvPill" href="#desk" hidden></a>
 <a id="dkPill" href="#desk" hidden></a>
 <div id="dkPop" hidden><div class="box" id="dkPopBox"></div></div>
 <div id="dkUp" hidden><div class="box"><div style="font-size:22px;font-weight:900">⏰ 10분 지났어요</div><div class="cd" id="dkUpCd"></div><div class="hint">데스크 선생님이 깨우러 가고 있어요</div><button class="btn" type="button" id="dkUpBtn" style="font-size:18px;padding:14px">일어났어요</button></div></div>
@@ -455,10 +470,12 @@ var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){re
 var LSg=function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},LSs=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 function fmtD(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 var OFF=0;function now(){return Date.now()+OFF}
+/* 연습 모드에서만: ?mock=1&at=2026-12-28T10:00 처럼 시각을 정해 볼 수 있다 */
+if(MOCK){var AT=/[?&]at=([^&]+)/.exec(location.search);if(AT){var atMs=Date.parse(decodeURIComponent(AT[1]));if(!isNaN(atMs))OFF=atMs-Date.now()}}
 function bizToday(){var d=new Date(now());if(d.getHours()<1||(d.getHours()===1&&d.getMinutes()<10))d.setDate(d.getDate()-1);return fmtD(d)}
 function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function mmss(ms){ms=Math.abs(ms);var s=Math.floor(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)}
-var KIND={question:'질문',material:'자료 요청',wake:'깨우기',call:'데스크 호출',message:'메시지'};
+var KIND={question:'질문',material:'자료 요청',leave:'나가기 허락',wake:'깨우기',call:'데스크 호출',message:'메시지'};
 var STAT={new:'보냄',doing:'데스크 확인',done:'완료',cancel:'취소됨'};
 async function syncClock(){if(MOCK||!ddb)return;try{var t0=Date.now();var r=await ddb.rpc('bestian_now');var t1=Date.now();if(!r.error&&r.data)OFF=new Date(r.data).getTime()-(t0+t1)/2}catch(e){}}
 
@@ -480,11 +497,15 @@ var api={
         if(mine.some(function(r){return r.status==='new'||r.status==='doing'}))throw new Error('WAKE_ACTIVE');
         var b=s.bonus.filter(function(x){return x.student_id===o.student_id&&x.biz_date===d})[0];
         if(mine.filter(function(r){return r.biz_date===d}).length>=WAKE_MAX+(b?b.extra:0))throw new Error('WAKE_LIMIT')}
-      var row=Object.assign({id:s.seq++,created_at:new Date().toISOString(),biz_date:d,status:'new',reply:null,done_at:null,self_woke:false,wake_until:o.kind==='wake'?new Date(Date.now()+WAKE_MS).toISOString():null},o);
+      if(o.kind==='leave'&&s.req.some(function(r){return r.student_id===o.student_id&&r.kind==='leave'&&(r.status==='new'||r.status==='doing')}))throw new Error('bestian_desk_leave_active');
+      var row=Object.assign({id:s.seq++,created_at:new Date(now()).toISOString(),biz_date:d,status:'new',reply:null,done_at:null,self_woke:false,wake_until:o.kind==='wake'?new Date(now()+WAKE_MS).toISOString():null},o);
       s.req.push(row);mset(s);return row}
     var r=await ddb.from('bestian_desk_requests').insert(o).select().single();if(r.error)throw r.error;return r.data},
   upd:async function(id,p){if(MOCK){var s=mget();s.req.forEach(function(r){if(r.id===id)Object.assign(r,p)});mset(s);return}
     var r=await ddb.from('bestian_desk_requests').update(p).eq('id',id);if(r.error)throw r.error},
+  /* 상태가 st일 때만 바꾼다 (학생과 데스크가 동시에 누른 경우 먼저 누른 쪽만 반영). 바뀌었으면 true */
+  updIf:async function(id,st,p){if(MOCK){var s=mget(),ok=false;s.req.forEach(function(r){if(r.id===id&&r.status===st){Object.assign(r,p);ok=true}});mset(s);return ok}
+    var r=await ddb.from('bestian_desk_requests').update(p).eq('id',id).eq('status',st).select('id');if(r.error)throw r.error;return !!(r.data&&r.data.length)},
   readMsg:async function(id){if(MOCK){var s=mget();s.msg.forEach(function(m){if(m.id===id)m.read_at=new Date().toISOString()});mset(s);return}
     await ddb.from('bestian_desk_messages').update({read_at:new Date(now()).toISOString()}).eq('id',id)},
   photo:async function(blob,sid){if(MOCK)return await new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(fr.result)};fr.readAsDataURL(blob)});
@@ -500,7 +521,7 @@ function meNow(){var m=LSg('bs_student',null);return m&&m.id?m:null}
 async function checkMe(){var m=meNow();if((m&&m.id)!==(ME&&ME.id)){ME=m;REQ=[];MSG=[];BONUS=0;SEAT=null;stopLive();if(ME){try{SEAT=await api.seat(ME.id)}catch(e){}startLive()}render()}}
 /* 전날 닫히지 않은 내 깨우기는 자동으로 닫는다 (남아 있으면 오늘 깨우기가 '진행 중'으로 막힘) */
 var staleKey='';
-async function closeStale(d){if(MOCK||!ddb||!ME||staleKey===ME.id+d)return;try{var r=await ddb.from('bestian_desk_requests').update({status:'done',done_at:new Date(now()).toISOString(),done_by:'자동 마감'}).eq('student_id',ME.id).eq('kind','wake').in('status',['new','doing']).lt('biz_date',d);if(!r.error)staleKey=ME.id+d}catch(e){}}
+async function closeStale(d){if(MOCK||!ddb||!ME||staleKey===ME.id+d)return;try{var r=await ddb.from('bestian_desk_requests').update({status:'done',done_at:new Date(now()).toISOString(),done_by:'자동 마감'}).eq('student_id',ME.id).in('kind',['wake','leave']).in('status',['new','doing']).lt('biz_date',d);if(!r.error)staleKey=ME.id+d}catch(e){}}
 async function load(){if(!ME)return;var d=bizToday();await closeStale(d);try{var r=await Promise.all([api.reqs(ME.id,d),api.msgs(ME.id,d),api.bonus(ME.id,d)]);REQ=r[0];MSG=r[1];BONUS=r[2]}catch(e){}render()}
 var tmr=null;function onChange(){clearTimeout(tmr);tmr=setTimeout(load,200)}
 function startLive(){load();if(MOCK||!ddb||!ME)return;
@@ -515,7 +536,7 @@ function activeWake(){return wakesToday().filter(function(r){return r.status==='
 function left(){return WAKE_MAX+BONUS-wakesToday().length}
 
 /* ===== 그리기 ===== */
-function render(){renderWake();renderMine();renderMsgs();popup()}
+function render(){renderLeave();renderWake();renderMine();renderMsgs();popup()}
 function renderWake(){var box=$('#dkWake'),pill=$('#dkPill'),up=$('#dkUp');
   if(!ME){box.innerHTML='<div class="hint">먼저 학생 확인(네 자리 번호)을 해 주세요.</div>';pill.hidden=true;up.hidden=true;return}
   var w=activeWake(),onDesk=location.hash==='#desk';
@@ -534,12 +555,47 @@ function tickWake(){var w=activeWake();if(!w){if(!$('#dkPill').hidden||!$('#dkUp
   if(due!==$('#dkWake').classList.contains('due')){renderWake();return}
   var cd=document.querySelector('#dkWake [data-cd]');if(cd)cd.textContent=(due?'+':'')+mmss(ms);
   $('#dkPill').textContent='😴 깨우기 '+mmss(ms);$('#dkPill').hidden=location.hash==='#desk'||due;$('#dkUpCd').textContent='+'+mmss(ms)}
+/* ===== 나가기 허락 ===== */
+var LV_WHY=['화장실','물','전화','몸이 안 좋아요','타학원','기타'],LVOPEN=false,LVKEY='',LVAUTO={};
+function leaves(){return REQ.filter(function(r){return r.kind==='leave'})}
+function activeLeave(){return leaves().filter(function(r){return r.status==='new'||r.status==='doing'})[0]||null}
+function leaveClock(r){if(!r.leave_until)return mmss(now()-new Date(r.leave_at).getTime());var ms=new Date(r.leave_until).getTime()-now();return (ms<=0?'+':'')+mmss(ms)}
+/* 기다리는 중에 쉬는 시간이 되면 허락이 필요 없으므로 요청을 거둔다 */
+async function leaveAuto(r){if(LVAUTO[r.id]&&Date.now()-LVAUTO[r.id]<10000)return;LVAUTO[r.id]=Date.now();
+  try{await api.updIf(r.id,'new',{status:'cancel',done_at:new Date(now()).toISOString(),done_by:BLeave.AUTO});load()}catch(e){}}
+function renderLeave(){var box=$('#dkLeave'),pill=$('#lvPill');if(!ME){box.hidden=true;pill.hidden=true;LVKEY='';return}
+  var t=BLeave.at(new Date(now())),r=activeLeave(),st=r?BLeave.state(r,now()):'none';
+  if(st==='wait'&&!t.study){leaveAuto(r);r=null;st='none'}
+  var last=leaves().slice(-1)[0],deny=!r&&t.study&&last&&BLeave.state(last,now())==='deny'?last:null;
+  if(st!=='none'||!t.study)LVOPEN=false;
+  pill.hidden=!r||location.hash==='#desk';pill.className=st;
+  if(r)pill.textContent=st==='wait'?'🚪 데스크 허락 기다리는 중':(st==='late'?'🚪 돌아올 시간이 지났어요 ':'🚪 나가 있음 ')+leaveClock(r);
+  var key=[ME.id,st,r&&r.id,r&&r.leave_until,t.name,t.next,deny&&deny.id,LVOPEN].join('|');
+  if(key===LVKEY){var cd=box.querySelector('.cd');if(cd&&r)cd.textContent=leaveClock(r);return}
+  LVKEY=key;box.hidden=false;box.className='panel dk-leave '+(st==='none'?(t.study?'':'free'):st);
+  if(st==='wait')box.innerHTML='<div class="t1">⏳ 아직 나가면 안 돼요</div><div>데스크 선생님의 허락을 기다리고 있어요 · <b>'+esc(r.subject||'')+'</b></div><button class="btn g" type="button" id="lvCancel">요청 취소</button>';
+  else if(r)box.innerHTML='<div class="t1">'+(st==='late'?'⏰ 돌아올 시간이 지났어요':'✅ 다녀오세요')+'</div><div class="cd">'+leaveClock(r)+'</div><div class="hint">'+(st==='late'?'바로 자리로 돌아와 주세요':r.leave_until?hm(r.leave_until)+'까지 돌아오세요':'나간 지 지난 시간이에요')+' · 자리에 앉으면 꼭 눌러 주세요</div><button class="big" type="button" id="lvBack">돌아왔어요</button>';
+  else if(!t.study)box.innerHTML='<div class="t1">🟢 지금은 '+esc(t.name)+' · 자유롭게 다녀오세요</div>'+(t.next?'<div class="hint">'+t.next+' 전까지 자리에 앉아 주세요</div>':'');
+  else box.innerHTML=(deny?'<div class="no2">🚫 지금은 나갈 수 없어요: '+esc(deny.reply)+'</div>':'')
+    +'<button class="big" type="button" id="lvOpen" aria-expanded="'+LVOPEN+'">🚪 나가기 허락받기</button>'
+    +(LVOPEN?'<div style="font-weight:900">왜 나가나요? 누르면 바로 데스크로 가요</div><input class="inp" id="lvBody" maxlength="60" placeholder="자세히 적기 (기타는 꼭 적어 주세요)"><div class="dk-chips">'+LV_WHY.map(function(w){return '<button type="button" data-lv="'+w+'">'+w+'</button>'}).join('')+'</div><div class="hint" id="lvErr" role="alert" style="color:var(--red);font-weight:700"></div>':'')
+    +'<div class="hint">지금은 '+esc(t.name)+'예요. 허락을 받아야 나갈 수 있어요 · '+t.end+'까지</div>'}
+async function sendLeave(why){if(!ME||SENDING)return;var body=$('#lvBody').value.trim(),err=$('#lvErr');
+  if(why==='기타'&&!body){err.textContent='무슨 일인지 위 칸에 적어 주세요';$('#lvBody').focus();return}
+  SENDING=true;err.textContent='보내는 중…';
+  try{var row=await api.add({student_id:ME.id,student_name:ME.name,seat_no:SEAT,kind:'leave',subject:why,body:body||null});if(!REQ.some(function(r){return r.id===row.id}))REQ.push(row);LVOPEN=false;render();load()}
+  catch(e){if(/leave_active/.test(String(e&&e.message)))load();else err.textContent='보내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'}
+  SENDING=false}
+async function endLeave(from,p){var r=activeLeave();if(!r)return;
+  try{await api.updIf(r.id,from,Object.assign({done_at:new Date(now()).toISOString(),done_by:'학생'},p));load()}catch(e){alert('저장하지 못했어요. 다시 눌러 주세요.')}}
+var LVST={wait:'허락 기다림',out:'나가 있음',late:'시간 지남',back:'돌아옴',deny:'거절됨',cancel:'취소됨'};
+
 function renderMine(){var l=REQ.slice().reverse();
-  $('#dkMine').innerHTML=l.length?l.map(function(r){var st=r.kind==='wake'?(r.status==='done'?(r.self_woke?'스스로 일어남':'깨움 완료'):r.status==='cancel'?'취소됨':'자는 중'):STAT[r.status];
+  $('#dkMine').innerHTML=l.length?l.map(function(r){var st=r.kind==='wake'?(r.status==='done'?(r.self_woke?'스스로 일어남':'깨움 완료'):r.status==='cancel'?'취소됨':'자는 중'):r.kind==='leave'?LVST[BLeave.state(r,now())]:STAT[r.status];
     return '<div class="dk-item"><div class="h"><span class="chip" style="background:var(--blue)">'+KIND[r.kind]+(r.subject?' · '+esc(r.subject):'')+'</span><span class="dk-st '+r.status+'">'+st+'</span><span class="t">'+hm(r.created_at)+'</span></div>'
       +(r.body?'<div>'+esc(r.body)+'</div>':'')+(r.image_url?'<img class="dk-prev" src="'+esc(r.image_url)+'" alt="보낸 사진">':'')
       +(r.reply?'<div class="dk-rep">↩ 데스크: '+esc(r.reply)+'</div>':'')
-      +(r.kind!=='wake'&&r.status==='new'?'<div><button class="btn g sm" type="button" data-dkcancel="'+r.id+'">요청 취소</button></div>':'')+'</div>'}).join(''):'<div class="empty">아직 보낸 요청이 없어요</div>'}
+      +(r.kind!=='wake'&&r.kind!=='leave'&&r.status==='new'?'<div><button class="btn g sm" type="button" data-dkcancel="'+r.id+'">요청 취소</button></div>':'')+'</div>'}).join(''):'<div class="empty">아직 보낸 요청이 없어요</div>'}
 function renderMsgs(){var l=MSG.slice().reverse();
   $('#dkMsgs').innerHTML=l.length?l.map(function(m){return '<div class="dk-item"><div class="h"><span class="chip" style="background:'+(m.kind==='notice'?'var(--amber)':m.kind==='call'?'var(--red)':'var(--blue)')+'">'+(m.kind==='notice'?'전체 공지':m.kind==='call'?'호출':'메시지')+'</span><span class="t">'+hm(m.created_at)+'</span></div><div style="font-weight:700">'+esc(m.body)+'</div></div>'}).join(''):'<div class="empty">아직 온 메시지가 없어요</div>'}
 
@@ -547,7 +603,8 @@ function renderMsgs(){var l=MSG.slice().reverse();
 var POP=null;
 function popup(){if(!ME){$('#dkPop').hidden=true;return}if(POP&&!$('#dkPop').hidden)return;var s=seen(),q=[];
   MSG.forEach(function(m){if(m.student_id?!m.read_at&&!s['m'+m.id]:!s['n'+m.id])q.push({k:m.student_id?'m'+m.id:'n'+m.id,id:m.id,personal:!!m.student_id,kind:m.kind,title:m.kind==='notice'?'📢 전체 공지':m.kind==='call'?'🙋 데스크 호출':'💬 데스크 메시지',body:m.body,t:m.created_at})});
-  REQ.forEach(function(r){if(r.reply&&!s['r'+r.id+'_'+r.replied_at])q.push({k:'r'+r.id+'_'+r.replied_at,kind:'msg',title:'↩ 데스크 답장 · '+KIND[r.kind],body:r.reply,t:r.replied_at})});
+  REQ.forEach(function(r){var lv=r.kind==='leave'?BLeave.state(r,now()):'';if(lv==='back'||lv==='cancel')return;
+    if(r.reply&&!s['r'+r.id+'_'+r.replied_at])q.push({k:'r'+r.id+'_'+r.replied_at,kind:lv==='deny'?'call':'msg',title:lv==='deny'?'🚫 지금은 나갈 수 없어요':lv?'✅ 나가도 돼요':'↩ 데스크 답장 · '+KIND[r.kind],body:r.reply,t:r.replied_at})});
   if(!q.length){$('#dkPop').hidden=true;POP=null;return}
   POP=q[0];$('#dkPopBox').className='box '+POP.kind;
   $('#dkPopBox').innerHTML='<small>'+POP.title+' · '+hm(POP.t)+'</small><p>'+esc(POP.body)+'</p><button class="btn" type="button" id="dkPopOk" style="font-size:17px;padding:12px">확인했어요</button>';
@@ -582,6 +639,10 @@ function flash(t){var d=document.createElement('div');d.textContent=t;d.style.cs
 document.addEventListener('click',async function(e){var t=e.target.closest('button,a');if(!t)return;var k;
   if((k=t.getAttribute('data-dk'))){if(!ME){location.hash='#planner';return}openForm(k);return}
   if((k=t.getAttribute('data-pick'))&&FORM){FORM.pick=FORM.pick===k?'':k;document.querySelectorAll('[data-pick]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-pick')===FORM.pick)});return}
+  if(t.id==='lvOpen'){LVOPEN=!LVOPEN;renderLeave();return}
+  if((k=t.getAttribute('data-lv'))){sendLeave(k);return}
+  if(t.id==='lvCancel'){endLeave('new',{status:'cancel'});return}
+  if(t.id==='lvBack'){endLeave('doing',{status:'done'});return}
   if(t.id==='dkSend'){send();return}
   if(t.id==='dkClose'){closeForm();return}
   if((k=t.getAttribute('data-dkcancel'))){if(!confirm('이 요청을 취소할까요?'))return;try{await api.upd(+k,{status:'cancel',done_at:new Date(now()).toISOString(),done_by:'학생'});load()}catch(er){}return}
@@ -591,8 +652,8 @@ document.addEventListener('click',async function(e){var t=e.target.closest('butt
     SENDING=false;return}
   if(t.id==='dkAwake'||t.id==='dkUpBtn'){var w=activeWake();if(!w)return;try{await api.upd(w.id,{status:'done',self_woke:true,done_at:new Date(now()).toISOString(),done_by:'학생'});w.status='done';w.self_woke=true;render();load()}catch(er){alert('저장하지 못했어요. 다시 눌러 주세요.')}return}});
 
-window.addEventListener('hashchange',renderWake);
-setInterval(tickWake,1000);
+window.addEventListener('hashchange',function(){renderLeave();renderWake()});
+setInterval(function(){renderLeave();tickWake()},1000);
 setInterval(function(){checkMe();if(ME)load()},15000);
 setInterval(syncClock,300000);
 window.addEventListener('focus',function(){checkMe();if(ME)load()});

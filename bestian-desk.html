@@ -42,6 +42,11 @@ main{display:grid;grid-template-columns:360px minmax(0,1fr) 340px;gap:14px;paddi
 .wake.soon{background:#fff8d6;border-color:#e8d27a}.wake.soon .cd{color:var(--amber)}
 .wake.due{background:#fde8ea;border-color:#e59aa3;animation:blink 1s infinite}.wake.due .cd{color:var(--red)}
 .wake .act{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}
+/* 나가기 허락 */
+.wake.late{background:#fde8ea;border-color:#e59aa3}.wake.late .cd{color:var(--red)}
+.lvnow{font-size:13px;font-weight:700;border-radius:8px;padding:6px 10px;margin-bottom:8px;background:#eef2f5;color:var(--mute)}.lvnow.on{background:#dcecf8;color:var(--blued)}
+.req.k-leave{border-left-color:#e07a00}.k-leave .tag{background:#b85f00}
+.lvs{font-size:13px;display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding:5px 0}
 /* 요청 */
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
 .tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:13px;color:var(--mute)}
@@ -131,11 +136,19 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
 </div></div>
 
 <main>
+  <div style="display:grid;gap:14px;min-width:0">
+  <section class="panel">
+    <h2>🚪 지금 나가 있는 학생 <span class="n" id="lvN">0</span></h2>
+    <div class="lvnow" id="lvNow"></div>
+    <div id="lvOut"></div>
+    <details style="margin-top:6px"><summary>오늘 학생별 나간 기록</summary><div id="lvStats" style="margin-top:6px"></div></details>
+  </section>
   <section class="panel">
     <h2>😴 깨우기 <span class="n" id="wakeN">0</span></h2>
     <div id="wakes"></div>
     <p class="hint">학생이 누르면 10분 카운트다운이 학생 태블릿과 똑같이 흘러가요. 1분 남으면 노란색, 0분이 되면 빨간색으로 바뀌고 [깨웠음]을 누를 때까지 알람이 울려요. 1분이 더 지나면 화면 전체에 경고가 떠요.</p>
   </section>
+  </div>
 
   <section class="panel">
     <h2>📥 요청 대기열 <span class="n" id="reqN">0</span></h2>
@@ -190,6 +203,7 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-hansot.js"></script>
+<script src="bestian-leave.js"></script>
 <script>
 (function(){
 "use strict";
@@ -213,11 +227,13 @@ function seatTxt(n){return n?roomOf(n)+' '+n+'번':'자리 미배정'}
 function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function mmss(ms){var neg=ms<0;ms=Math.abs(ms);var s=Math.floor(ms/1000);return (neg?'+':'')+pad(Math.floor(s/60))+':'+pad(s%60)}
 function ago(ts){var m=Math.floor((now()-new Date(ts).getTime())/60000);return m<1?'방금':m<60?m+'분 전':Math.floor(m/60)+'시간 '+(m%60)+'분 전'}
-var KIND={question:'질문',material:'자료 요청',wake:'깨우기',call:'데스크 호출',message:'메시지'};
+var KIND={question:'질문',material:'자료 요청',leave:'나가기 허락',wake:'깨우기',call:'데스크 호출',message:'메시지'};
 var STAT={new:'새 요청',doing:'처리 중',done:'완료',cancel:'취소'};
 
 /* ===== 서버 시계 ===== */
 var OFF=0;function now(){return Date.now()+OFF}
+/* 연습 모드에서만: ?mock=1&at=2026-12-28T10:00 처럼 시각을 정해 볼 수 있다 */
+if(MOCK){var AT=/[?&]at=([^&]+)/.exec(location.search);if(AT){var atMs=Date.parse(decodeURIComponent(AT[1]));if(!isNaN(atMs))OFF=atMs-Date.now()}}
 async function syncClock(){if(MOCK||!ddb)return;try{var t0=Date.now();var r=await ddb.rpc('bestian_now');var t1=Date.now();if(!r.error&&r.data)OFF=new Date(r.data).getTime()-(t0+t1)/2}catch(e){}}
 
 /* ===== 데이터 (MOCK = 이 브라우저 안에서만 도는 가짜 서버, 화면 확인용) ===== */
@@ -230,6 +246,9 @@ var api={
     var r=await ddb.from('bestian_desk_requests').select('*').eq('biz_date',date).order('created_at',{ascending:true});if(r.error)throw r.error;return r.data||[]},
   updReq:async function(id,p){if(MOCK){var s=mget();s.req.forEach(function(r){if(r.id===id)Object.assign(r,p)});mset(s);return}
     var r=await ddb.from('bestian_desk_requests').update(p).eq('id',id);if(r.error)throw r.error},
+  /* 상태가 st일 때만 바꾼다 (학생과 데스크가 동시에 누른 경우 먼저 누른 쪽만 반영). 바뀌었으면 true */
+  updIf:async function(id,st,p){if(MOCK){var s=mget(),ok=false;s.req.forEach(function(r){if(r.id===id&&r.status===st){Object.assign(r,p);ok=true}});mset(s);return ok}
+    var r=await ddb.from('bestian_desk_requests').update(p).eq('id',id).eq('status',st).select('id');if(r.error)throw r.error;return !!(r.data&&r.data.length)},
   msgs:async function(date){if(MOCK)return mget().msg.filter(function(r){return r.biz_date===date});
     var r=await ddb.from('bestian_desk_messages').select('*').eq('biz_date',date).order('created_at',{ascending:true});if(r.error)throw r.error;return r.data||[]},
   addMsg:async function(o){if(MOCK){var s=mget();o.id=s.seq++;o.created_at=new Date().toISOString();o.biz_date=mBiz();o.read_at=null;s.msg.push(o);mset(s);return}
@@ -254,7 +273,7 @@ function meName(){return $('#me').value.trim()||'데스크'}
 
 /* 전날 [깨웠음]을 안 누르고 남은 깨우기는 자동으로 닫는다 (안 닫으면 그 학생이 다음 날 깨우기를 못 누름) */
 var staleDay='';
-async function closeStale(d){if(MOCK||!ddb||staleDay===d)return;try{var r=await ddb.from('bestian_desk_requests').update({status:'done',done_at:new Date(now()).toISOString(),done_by:'자동 마감'}).eq('kind','wake').in('status',['new','doing']).lt('biz_date',d);if(!r.error)staleDay=d}catch(e){}}
+async function closeStale(d){if(MOCK||!ddb||staleDay===d)return;try{var r=await ddb.from('bestian_desk_requests').update({status:'done',done_at:new Date(now()).toISOString(),done_by:'자동 마감'}).in('kind',['wake','leave']).in('status',['new','doing']).lt('biz_date',d);if(!r.error)staleDay=d}catch(e){}}
 async function load(){var d=bizToday();await closeStale(d);
   try{var res=await Promise.all([api.reqs(d),api.msgs(d),api.bonus(d)]);REQ=res[0];MSG=res[1];BONUS={};res[2].forEach(function(b){BONUS[b.student_id]=b.extra});setConn(true)}
   catch(e){setConn(false);return}
@@ -277,7 +296,7 @@ function used(sid){return REQ.filter(function(r){return r.student_id===sid&&r.ki
 function limit(sid){return WAKE_MAX+(BONUS[sid]||0)}
 
 /* ===== 그리기 ===== */
-function render(){renderWakes();renderReqs();renderSents();renderTo()}
+function render(){renderLeaves();renderWakes();renderReqs();renderSents();renderTo()}
 function activeWakes(){return REQ.filter(function(r){return r.kind==='wake'&&(r.status==='new'||r.status==='doing')}).sort(function(a,b){return new Date(a.wake_until)-new Date(b.wake_until)})}
 function renderWakes(){var w=activeWakes(),n=now();$('#wakeN').textContent=w.length;
   $('#wakes').innerHTML=w.length?w.map(function(r){var left=new Date(r.wake_until).getTime()-n;var cls=left<=0?'due':left<=60000?'soon':'';
@@ -289,23 +308,51 @@ function renderWakes(){var w=activeWakes(),n=now();$('#wakeN').textContent=w.len
   var due=w.filter(function(r){return new Date(r.wake_until).getTime()-n<=0});
   document.title=due.length?'⏰ 깨우기 '+due.length+'명 · 베스티안 데스크':(REQ.some(function(r){return r.status==='new'&&r.kind!=='wake'})?'● 새 요청 · 베스티안 데스크':'베스티안 데스크')}
 
-function renderReqs(){var open=REQ.filter(function(r){return r.kind!=='wake'&&(r.status==='new'||r.status==='doing')});
+/* ===== 나가기 허락 ===== */
+var LVST={wait:'허락 기다림',out:'나가 있음',late:'시간 지남',back:'돌아옴',deny:'거절',cancel:'취소'},LVKEY='',LVAUTO={},lastLate=0;
+function outNow(){return REQ.filter(function(r){return r.kind==='leave'&&r.status==='doing'}).sort(function(a,b){return new Date(a.leave_until||8e15)-new Date(b.leave_until||8e15)})}
+function lvClock(r){return r.leave_until?mmss(new Date(r.leave_until).getTime()-now()):mmss(now()-new Date(r.leave_at).getTime())}
+function lvStat(sid){var s=BLeave.stats(REQ,sid,now());return '오늘 '+s.count+'번 · '+s.min+'분'}
+function renderLeaves(){var l=outNow(),t=BLeave.at(new Date(now()));$('#lvN').textContent=l.length;
+  $('#lvNow').className='lvnow'+(t.study?' on':'');
+  $('#lvNow').textContent=t.study?'지금 '+t.name+' · '+t.end+'까지 허락받고 나가요':'지금 '+t.name+' · 자유 이동'+(t.next?' ('+t.next+'부터 허락제)':'');
+  $('#lvOut').innerHTML=l.length?l.map(function(r){var late=BLeave.state(r,now())==='late';
+    return '<div class="wake '+(late?'late':'')+'"><div><div class="nm">'+esc(r.student_name)+'<small>'+esc(r.subject||'')+'</small></div><div class="meta">'+esc(seatTxt(r.seat_no))+' · '+hm(r.leave_at)+' 나감'+(r.leave_until?' · '+hm(r.leave_until)+'까지':' · 시간 제한 없음')+' · '+lvStat(r.student_id)+'</div></div><div class="cd" data-lvcd="'+r.id+'">'+lvClock(r)+'</div>'
+      +'<div class="act"><button class="btn sm ok" data-lvback="'+r.id+'">복귀 처리</button></div></div>'}).join(''):'<div class="empty">나가 있는 학생이 없어요</div>';
+  var by={};REQ.forEach(function(r){if(r.kind==='leave'&&r.leave_at)by[r.student_id]=r});
+  var rows=Object.keys(by).map(function(id){return {r:by[id],s:BLeave.stats(REQ,id,now())}}).sort(function(a,b){return b.s.min-a.s.min});
+  $('#lvStats').innerHTML=rows.length?rows.map(function(x){return '<div class="lvs"><span>'+esc(seatTxt(x.r.seat_no))+' <b>'+esc(x.r.student_name)+'</b></span><span>'+x.s.count+'번 · '+x.s.min+'분</span></div>'}).join(''):'<div class="empty">아직 없어요</div>'}
+function tickLeaves(){var n=now(),t=BLeave.at(new Date(n)),l=outNow(),late=l.filter(function(r){return BLeave.state(r,n)==='late'});
+  /* 기다리는 중에 쉬는 시간이 되면 허락이 필요 없으므로 요청을 거둔다 */
+  if(!t.study)REQ.forEach(function(r){if(r.kind!=='leave'||r.status!=='new'||(LVAUTO[r.id]&&Date.now()-LVAUTO[r.id]<10000))return;LVAUTO[r.id]=Date.now();
+    api.updIf(r.id,'new',{status:'cancel',done_at:new Date(n).toISOString(),done_by:BLeave.AUTO}).then(load,function(){})});
+  var key=[t.name,t.next,late.map(function(r){return r.id}).join()].join('|');if(key!==LVKEY){LVKEY=key;renderLeaves()}
+  l.forEach(function(r){var e=document.querySelector('[data-lvcd="'+r.id+'"]');if(e)e.textContent=lvClock(r)});
+  if(late.length&&t.study&&n-lastLate>10000){lastLate=n;beep('due')}}
+async function lvUpd(id,from,p,msg){try{var ok=await api.updIf(+id,from,p);toast(ok?msg:'이미 처리되었거나 학생이 취소한 요청이에요');load()}catch(e){toast('저장 실패. 인터넷을 확인하세요.')}}
+function lvAllow(id,m){var n=now(),iso=new Date(n).toISOString();
+  lvUpd(id,'new',{status:'doing',leave_at:iso,leave_until:m?new Date(n+m*60000).toISOString():null,reply:m?m+'분 안에 돌아와 주세요':'다녀오세요. 돌아오면 [돌아왔어요]를 눌러 주세요',replied_at:iso,done_by:meName()},m?m+'분 허락했어요':'허락했어요')}
+function lvDeny(id){var t=BLeave.at(new Date(now()));var v=prompt('거절 이유 (학생 태블릿에 보여요)',t.study?t.end+' 쉬는 시간에 다녀오세요':'쉬는 시간에 다녀오세요');if(v===null)return;
+  var iso=new Date(now()).toISOString();lvUpd(id,'new',{status:'cancel',reply:v.trim().slice(0,120)||'쉬는 시간에 다녀오세요',replied_at:iso,done_at:iso,done_by:meName()},'거절했어요')}
+
+function renderReqs(){var open=REQ.filter(function(r){return r.kind!=='wake'&&(r.status==='new'||(r.status==='doing'&&r.kind!=='leave'))}).sort(function(a,b){return (b.kind==='leave')-(a.kind==='leave')});
   var cnt={all:open.length};open.forEach(function(r){cnt[r.kind]=(cnt[r.kind]||0)+1});
-  $('#tabs').innerHTML=[['all','전체'],['question','질문'],['material','자료'],['call','호출'],['message','메시지']].map(function(t){return '<button type="button" class="'+(TAB===t[0]?'on':'')+'" data-tab="'+t[0]+'">'+t[1]+(cnt[t[0]]?' '+cnt[t[0]]:'')+'</button>'}).join('');
+  $('#tabs').innerHTML=[['all','전체'],['leave','나가기'],['question','질문'],['material','자료'],['call','호출'],['message','메시지']].map(function(t){return '<button type="button" class="'+(TAB===t[0]?'on':'')+'" data-tab="'+t[0]+'">'+t[1]+(cnt[t[0]]?' '+cnt[t[0]]:'')+'</button>'}).join('');
   var list=open.filter(function(r){return TAB==='all'||r.kind===TAB});
   $('#reqN').textContent=open.length;
   $('#reqs').innerHTML=list.length?list.map(card).join(''):'<div class="empty">처리할 요청이 없어요</div>';
   var done=REQ.filter(function(r){return r.status==='done'||r.status==='cancel'}).reverse();
   $('#doneN').textContent='('+done.length+')';
   $('#dones').innerHTML=done.length?done.map(card).join(''):'<div class="empty">아직 없어요</div>'}
-function card(r){var open=r.status==='new'||r.status==='doing';
+function card(r){var open=r.status==='new'||r.status==='doing',lv=r.kind==='leave';
   var wakeInfo=r.kind==='wake'?(r.self_woke?'스스로 일어남':'깨움')+(r.done_at?' '+hm(r.done_at):''):'';
-  return '<div class="req k-'+r.kind+' '+r.status+'"><div class="hd"><span class="tag">'+KIND[r.kind]+(r.subject?' · '+esc(r.subject):'')+'</span><span class="who2">'+esc(r.student_name)+'</span><span class="seat">'+esc(seatTxt(r.seat_no))+'</span><span class="st '+r.status+'">'+STAT[r.status]+'</span><span class="ago">'+hm(r.created_at)+' · '+ago(r.created_at)+'</span></div>'
-    +(r.body?'<div class="body">'+esc(r.body)+'</div>':'')+(wakeInfo?'<div class="hint">'+wakeInfo+'</div>':'')
+  return '<div class="req k-'+r.kind+' '+r.status+'"><div class="hd"><span class="tag">'+KIND[r.kind]+(r.subject?' · '+esc(r.subject):'')+'</span><span class="who2">'+esc(r.student_name)+'</span><span class="seat">'+esc(seatTxt(r.seat_no))+'</span><span class="st '+r.status+'">'+(lv?LVST[BLeave.state(r,now())]:STAT[r.status])+'</span><span class="ago">'+hm(r.created_at)+' · '+ago(r.created_at)+'</span></div>'
+    +(r.body?'<div class="body">'+esc(r.body)+'</div>':'')+(wakeInfo?'<div class="hint">'+wakeInfo+'</div>':'')+(lv&&open?'<div class="hint">'+lvStat(r.student_id)+' 나갔어요</div>':'')+(lv&&r.leave_at?'<div class="hint">'+hm(r.leave_at)+' 나감'+(r.done_at?' · '+hm(r.done_at)+' 돌아옴':'')+'</div>':'')
     +(r.image_url?'<img src="'+esc(r.image_url)+'" alt="첨부 사진" data-zoom="1">':'')
     +(r.reply?'<div class="reply">↩ 데스크 답장: '+esc(r.reply)+'</div>':'')
     +(r.done_by&&!open?'<div class="hint">처리: '+esc(r.done_by)+(r.done_at?' · '+hm(r.done_at):'')+'</div>':'')
-    +(open?'<div class="act">'+(r.status==='new'?'<button class="btn sm" data-doing="'+r.id+'">확인</button>':'')+'<button class="btn sm ok" data-done="'+r.id+'">완료</button><input class="inp" data-rin="'+r.id+'" maxlength="120" placeholder="답장 (예: 프린트 갖다줄게요)"><button class="btn sm g" data-reply="'+r.id+'">답장</button><button class="btn sm g" data-cancel="'+r.id+'">취소</button></div>':'')+'</div>'}
+    +(open&&lv?'<div class="act"><button class="btn sm ok" data-lvok="'+r.id+'" data-m="5">5분 허락</button><button class="btn sm ok" data-lvok="'+r.id+'" data-m="10">10분 허락</button><button class="btn sm ok" data-lvok="'+r.id+'" data-m="0">시간 제한 없이</button><button class="btn sm red" data-lvno="'+r.id+'">거절</button></div>'
+     :open?'<div class="act">'+(r.status==='new'?'<button class="btn sm" data-doing="'+r.id+'">확인</button>':'')+'<button class="btn sm ok" data-done="'+r.id+'">완료</button><input class="inp" data-rin="'+r.id+'" maxlength="120" placeholder="답장 (예: 프린트 갖다줄게요)"><button class="btn sm g" data-reply="'+r.id+'">답장</button><button class="btn sm g" data-cancel="'+r.id+'">취소</button></div>':'')+'</div>'}
 function renderTo(){var sel=$('#to'),v=sel.value;
   sel.innerHTML='<option value="">학생 선택 (입실 중 '+STU.length+'명)</option>'+STU.map(function(s){return '<option value="'+esc(s.id)+'">'+esc(s.seat?s.seat+'번 ':'')+esc(s.name)+(s.seat?' · '+roomOf(s.seat):'')+'</option>'}).join('');
   sel.value=v;var s=STU.filter(function(x){return x.id===sel.value})[0];
@@ -318,6 +365,9 @@ function renderSents(){var stuName={};STU.forEach(function(s){stuName[s.id]=s.na
 function toast(t){var e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('on')},2200)}
 async function upd(id,p,msg){try{await api.updReq(+id,p);toast(msg);load()}catch(e){toast('저장 실패. 인터넷을 확인하세요.')}}
 document.addEventListener('click',function(e){var t=e.target,id;
+  if((id=t.getAttribute('data-lvok'))){lvAllow(id,+t.getAttribute('data-m'));return}
+  if((id=t.getAttribute('data-lvno'))){lvDeny(id);return}
+  if((id=t.getAttribute('data-lvback'))){lvUpd(id,'doing',{status:'done',done_at:new Date(now()).toISOString(),done_by:meName()},'복귀 처리했어요');return}
   if((id=t.getAttribute('data-woke'))){upd(id,{status:'done',done_at:new Date(now()).toISOString(),done_by:meName()},'깨움 처리했어요');return}
   if((id=t.getAttribute('data-doing'))){upd(id,{status:'doing',done_by:meName()},'처리 중으로 바꿨어요');return}
   if((id=t.getAttribute('data-done'))){upd(id,{status:'done',done_at:new Date(now()).toISOString(),done_by:meName()},'완료했어요');return}
@@ -446,7 +496,7 @@ function notify(r){try{if(document.hidden&&window.Notification&&Notification.per
 /* ===== 1초마다: 시계·카운트다운·알람 ===== */
 var lastAlarm=0;
 setInterval(function(){var n=new Date(now());$('#clock').textContent=pad(n.getHours())+':'+pad(n.getMinutes())+':'+pad(n.getSeconds());
-  renderWakes();var w=activeWakes(),t=now();var due=false,over=false;
+  tickLeaves();renderWakes();var w=activeWakes(),t=now();var due=false,over=false;
   w.forEach(function(r){var left=new Date(r.wake_until).getTime()-t;if(left<=0)due=true;if(left<-60000)over=true;
     if(left<=60000&&left>0&&!lastWake[r.id]){lastWake[r.id]=1;beep('soon')}});
   if(due&&t-lastAlarm>(over?2000:4000)){lastAlarm=t;beep(over?'over':'due')}},1000);
