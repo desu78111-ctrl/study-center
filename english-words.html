@@ -37,6 +37,13 @@ h2{font-size:19px;margin:0 0 4px;color:var(--navy)}
 .hint{color:var(--muted);font-size:14px;margin:0}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
 #summary{margin:10px 0 14px}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 0;padding:5px;background:var(--surface2);border:1px solid var(--line);border-radius:14px}
+.mode button{border:0;background:transparent;border-radius:10px;padding:9px 8px;min-height:52px;cursor:pointer;font-weight:700;font-size:15.5px;line-height:1.35;color:var(--muted)}
+.mode button small{display:block;font-weight:500;font-size:12.5px}
+.mode button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.mode button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+details.cum-day{margin-top:8px}
+details.cum-day summary{cursor:pointer;font-weight:700;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 #units{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .unit{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 6px;min-height:68px;cursor:pointer;display:grid;gap:2px;align-content:center;justify-items:center;text-align:center}
 .unit b{font-size:15px}
@@ -109,6 +116,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
   <section id="vGate" hidden></section>
   <section id="home" hidden>
     <h2 id="homeTitle"></h2>
+    <div class="mode" role="group" aria-label="시험 종류"></div>
     <p class="hint" id="summary"></p>
     <div id="units"></div>
     <p class="hint" id="lockMsg" role="status" style="margin-top:8px"></p>
@@ -118,8 +126,10 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
   <section id="study" hidden>
     <div class="row" style="margin:0 0 10px"><button type="button" class="btn ghost back">← 목록으로</button></div>
     <h2 id="studyTitle"></h2>
+    <div class="mode" role="group" aria-label="시험 종류" style="margin-bottom:10px"></div>
     <p class="hint" id="studyInfo"></p>
     <ol class="study" id="studyList"></ol>
+    <div id="studyOld"></div>
   </section>
 
   <section id="test" hidden>
@@ -160,7 +170,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
 </main>
 <div class="bar" id="studyBar" hidden><div class="wrap"><span class="hint" id="studyBarNote">다 외웠으면 시험을 시작하세요</span><button type="button" class="btn" id="startTest">시험 시작</button></div></div>
 <div class="bar" id="testBar" hidden><div class="wrap"><span><span id="progress"></span><b id="timer" hidden></b></span><button type="button" class="btn" id="submit">제출하기</button></div></div>
-<footer>워드마스터·해커스 등 시중 단어장은 센터 학생만 쓰고 링크를 외부에 공유하지 마세요.</footer>
+<footer>워드마스터·능률보카·해커스 등 시중 단어장은 센터 학생만 쓰고 링크를 외부에 공유하지 마세요.</footer>
 <script>/* 베스티안 영단어 핵심 로직 — 화면 없이 동작 (브라우저: window.VocabCore, Node: module.exports) */
 (function (root, factory) {
   const api = factory();
@@ -177,6 +187,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
     return String(s == null ? '' : s).normalize('NFKC').toLowerCase()
       .replace(/[‐-―−﹣－]/g, '-')
       .replace(/[‘’ʼ]/g, "'")
+      .replace(/[~～∼〜]/g, ' ')
       .replace(/\s+/g, ' ').trim().replace(/\.$/, '');
   }
 
@@ -198,6 +209,20 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
   }
 
   function unitLabel(book, n) { return book.unit === 'lesson' ? `${n}강` : `Day ${n}`; }
+
+  // 누적 시험은 단어장마다 '누적' 단어장이 하나 더 있는 것처럼 점수와 통과를 따로 기록한다
+  const CUM = '~cum';
+  const isCumId = (id) => String(id).endsWith(CUM);
+  const baseId = (id) => (isCumId(id) ? String(id).slice(0, -CUM.length) : String(id));
+  function cumBook(book) { return { ...book, id: book.id + CUM, name: `${book.name} 누적`, short: `${book.short} 누적` }; }
+  function cumLabel(book, n) {
+    if (n <= 1) return unitLabel(book, n);
+    return book.unit === 'lesson' ? `1~${n}강` : `Day 1~${n}`;
+  }
+  // 첫 회부터 n회까지의 단어 (여러 회에 같은 단어가 있으면 나중 회의 뜻 하나만)
+  function cumWords(units, n) {
+    return [...new Map(units.filter((u) => u.n <= n).flatMap((u) => u.words)).entries()];
+  }
 
   function shuffle(arr, rng) {
     const a = arr.slice();
@@ -233,6 +258,17 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
     });
   }
 
+  // 누적 시험: 절반은 고른 회에서, 나머지 절반은 그 앞 회들에서. 한쪽이 모자라면 다른 쪽에서 채운다
+  function buildCumTest(units, n, rng = Math.random, count = PLANS.main.count) {
+    const all = cumWords(units, n);
+    const now = new Set((units.find((u) => u.n === n) || { words: [] }).words.map((w) => w[0]));
+    const cur = shuffle(all.filter((w) => now.has(w[0])), rng);
+    const old = shuffle(all.filter((w) => !now.has(w[0])), rng);
+    const fromOld = Math.min(old.length, Math.max(Math.floor(count / 2), count - cur.length));
+    const picked = cur.slice(0, count - fromOld).concat(old.slice(0, fromOld));
+    return buildTest(picked, rng, all);
+  }
+
   function gradeTest(questions, answers) {
     const mc = [0, 0], sp = [0, 0], wrong = [];
     questions.forEach((q, i) => {
@@ -258,10 +294,13 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
     return s;
   }
 
-  function isUnlocked(bookState, n, mode) {
+  // 앞 회를 일반이든 누적이든 한 가지로 통과하면 다음 회가 열린다
+  function isUnlocked(bookState, n, mode, otherState) {
     if (mode === 'teacher' || n === 1) return true;
-    const prev = bookState && bookState.units && bookState.units[n - 1];
-    return !!(prev && prev.passedAt != null);
+    return [bookState, otherState].some((b) => {
+      const prev = b && b.units && b.units[n - 1];
+      return !!(prev && prev.passedAt != null);
+    });
   }
 
   function formatResultLine(book, n, name, unitState) {
@@ -323,7 +362,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
 
   return {
     PASS_RATE, HEAD, passMark, normalizeAnswer, isCorrectSpelling, spellHint, cleanName, unitLabel,
-    testPlan, buildTest, gradeTest, recordAttempt, isUnlocked, formatResultLine, parseResultLine, resultId, mergeResult,
+    testPlan, buildTest, buildCumTest, cumWords, cumBook, cumLabel, isCumId, baseId, gradeTest, recordAttempt, isUnlocked, formatResultLine, parseResultLine, resultId, mergeResult,
   };
 });
 </script>
@@ -351,12 +390,14 @@ window.__vocabStart = function () {
           name: typeof s.name === 'string' ? s.name : '',
           books: s.books && typeof s.books === 'object' ? s.books : {},
           active: s.active && typeof s.active === 'object' ? s.active : null,
+          cum: s.cum === true,
         };
       }
     } catch (e) { /* 읽을 수 없는 기록은 새로 시작 */ }
     return null;
   }
-  let S = readStored() || { name: '', books: {}, active: null };
+  let S = readStored() || { name: '', books: {}, active: null, cum: false };
+  let cum = S.cum === true; // 시험 종류: false 일반(고른 회만) · true 누적(첫 회부터 고른 회까지)
   // 고칠 때마다 저장된 최신 기록을 다시 읽어 그 위에 고친다 → 오래 열어 둔 다른 창이 새 기록을 덮어쓰지 못함
   function mutate(fn) {
     if (canSave) { const fresh = readStored(); if (fresh) S = fresh; }
@@ -365,7 +406,9 @@ window.__vocabStart = function () {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { canSave = false; $('#storeWarn').hidden = false; }
   }
   const unitsOf = (s, id) => ((s.books[id] = s.books[id] || { units: {} }).units);
-  const unitState = (n) => unitsOf(S, book.id)[n];
+  const curBook = () => (cum ? C.cumBook(book) : book);
+  const unitState = (n) => unitsOf(S, curBook().id)[n];
+  const wordsOf = (n) => (cum ? C.cumWords(book.units, n) : book.units[n - 1].words);
 
   /* ---------- 두 번 누르기 ---------- */
   function setLabel(btn, label) { btn.dataset.label = label; disarm(btn); btn.textContent = label; }
@@ -391,6 +434,20 @@ window.__vocabStart = function () {
   let tick = null;
   const VIEWS = ['home', 'study', 'test', 'result', 'wrong'];
   const unitTitle = (n) => C.unitLabel(book, n);
+  const testTitle = (n) => (cum ? `${C.cumLabel(book, n)} 누적` : unitTitle(n));
+  function renderMode() {
+    document.querySelectorAll('.mode').forEach((el) => {
+      el.innerHTML = [[false, '일반 시험', '고른 회 단어만'], [true, '누적 시험', '첫 회부터 고른 회까지']]
+        .map(([v, t, d]) => `<button type="button" data-cum="${v}" aria-pressed="${v === cum}">${t}<small>${d}</small></button>`).join('');
+    });
+  }
+  document.querySelectorAll('.mode').forEach((el) => el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cum]');
+    if (!b || lockedNow()) return;
+    cum = b.dataset.cum === 'true';
+    mutate((s) => { s.cum = cum; });
+    if (current() === 'study') showStudy(studyN); else renderHome();
+  }));
   const current = () => VIEWS.find((v) => !$('#' + v).hidden);
   const lockedNow = () => !!(run && run.kind !== 'practice');
   function show(v) {
@@ -431,30 +488,35 @@ window.__vocabStart = function () {
 
   /* ---------- 내 학습표 ---------- */
   function renderHome() {
-    const units = unitsOf(S, book.id);
+    renderMode();
+    const units = unitsOf(S, curBook().id);
     const bs = { units };
-    const per = book.units[0].words.length;
-    const main = Math.min(C.testPlan('main').count, per);
+    const other = { units: unitsOf(S, cum ? book.id : C.cumBook(book).id) };
+    const sizes = book.units.map((u) => u.words.length);
+    const lo = Math.min(...sizes), hi = Math.max(...sizes);
+    const per = lo === hi ? `${lo}` : `${lo}~${hi}`;
+    const main = C.testPlan('main').count;
     const done = book.units.filter((u) => units[u.n] && units[u.n].first);
     const passed = done.filter((u) => units[u.n].passedAt != null).length;
     const avg = done.length ? Math.round(done.reduce((s, u) => s + units[u.n].first.correct / units[u.n].first.total, 0) / done.length * 100) : 0;
-    $('#homeTitle').textContent = `${book.name} · 내 학습표`;
+    $('#homeTitle').textContent = `${curBook().name} · 내 학습표`;
     $('#summary').textContent = (done.length ? `푼 회 ${done.length} · 통과 ${passed} · 평균 ${avg}% (처음 점수)` : '아직 푼 회가 없어요') +
-      ` · 회마다 단어 ${per}개를 보고 ${main}문제 시험 · 90% 이상 통과`;
+      (cum ? ` · 첫 회부터 고른 회까지에서 ${main}문제 (절반은 고른 회, 절반은 앞 회) · 90% 이상 통과`
+        : ` · 회마다 단어 ${per}개를 보고 ${main}문제 시험 · 90% 이상 통과`);
     $('#lockMsg').textContent = '';
     $('#units').innerHTML = book.units.map((u) => {
       const st = units[u.n];
-      const isOpen = C.isUnlocked(bs, u.n, MODE);
+      const isOpen = C.isUnlocked(bs, u.n, MODE, other);
       const cls = ['unit', !isOpen && 'locked', st && st.first && 'done', st && st.passedAt != null && 'passed'].filter(Boolean).join(' ');
       const sub = !isOpen ? '잠김' : st && st.first ? `${st.first.correct}/${st.first.total} · ${st.passedAt != null ? '통과' : '재시험'}` : '단어 보기';
-      return `<button type="button" class="${cls}" data-n="${u.n}"${isOpen ? '' : ' aria-disabled="true"'}><b>${esc(unitTitle(u.n))}</b><span>${esc(sub)}</span></button>`;
+      return `<button type="button" class="${cls}" data-n="${u.n}"${isOpen ? '' : ' aria-disabled="true"'}><b>${esc(cum ? C.cumLabel(book, u.n) : unitTitle(u.n))}</b><span>${esc(sub)}</span></button>`;
     }).join('');
   }
   $('#units').addEventListener('click', (e) => {
     const b = e.target.closest('.unit');
     if (!b) return;
     const n = +b.dataset.n;
-    if (b.classList.contains('locked')) { $('#lockMsg').textContent = `${unitTitle(n)} · 앞 회(${unitTitle(n - 1)})를 90% 이상으로 통과하면 열려요.`; return; }
+    if (b.classList.contains('locked')) { $('#lockMsg').textContent = `${unitTitle(n)} · 앞 회(${unitTitle(n - 1)})를 일반이나 누적 시험에서 90% 이상으로 통과하면 열려요.`; return; }
     const st = unitState(n);
     if (st && st.first) showSummary(n); else showStudy(n);
   });
@@ -463,21 +525,28 @@ window.__vocabStart = function () {
   const nextKind = (st) => (st && st.first ? 'retake' : 'main');
   function showStudy(n) {
     studyN = n;
+    renderMode();
     const unit = book.units[n - 1];
+    const pool = wordsOf(n).length;
     const st = unitState(n);
     const passed = !!(st && st.passedAt != null);
     const kind = nextKind(st);
     const plan = C.testPlan(kind);
-    const count = Math.min(plan.count, unit.words.length);
-    $('#studyTitle').textContent = `${unitTitle(n)} 단어 ${unit.words.length}개`;
+    const count = Math.min(plan.count, pool);
+    $('#studyTitle').textContent = `${testTitle(n)} 단어 ${pool}개`;
     $('#studyInfo').textContent = passed
-      ? '통과한 회예요. 단어를 복습하세요.'
-      : `${kind === 'main' ? '본시험' : '재시험'}: 이 중 무작위 ${count}문제 · ${plan.minutes}분 · ${C.passMark(count)}개 이상(90%) 맞히면 통과. 시험을 시작하면 끝날 때까지 단어를 다시 볼 수 없어요.`;
-    $('#studyList').innerHTML = unit.words.map(([w, m], i) => `<li class="study-word" data-word="${esc(w)}"><span class="no">${i + 1}</span><b lang="en">${esc(w)}</b><span>${esc(m)}</span></li>`).join('');
+      ? `${cum ? '누적 시험을 ' : ''}통과한 회예요. 단어를 복습하세요.`
+      : `${cum ? '누적 ' : ''}${kind === 'main' ? '본시험' : '재시험'}: ${cum && n > 1 ? `절반은 ${unitTitle(n)}, 절반은 앞 회에서` : '이 중'} 무작위 ${count}문제 · ${plan.minutes}분 · ${C.passMark(count)}개 이상(90%) 맞히면 통과. 시험을 시작하면 끝날 때까지 단어를 다시 볼 수 없어요.`;
+    const li = ([w, m], i) => `<li class="study-word" data-word="${esc(w)}"><span class="no">${i + 1}</span><b lang="en">${esc(w)}</b><span>${esc(m)}</span></li>`;
+    $('#studyList').innerHTML = unit.words.map(li).join('');
+    $('#studyOld').innerHTML = cum && n > 1
+      ? '<p class="sec">앞 회 단어 · 누르면 펼쳐져요</p>' + book.units.slice(0, n - 1).reverse().map((u) =>
+        `<details class="cum-day"><summary>${esc(unitTitle(u.n))} · ${u.words.length}개</summary><ol class="study">${u.words.map(li).join('')}</ol></details>`).join('')
+      : '';
     const btn = $('#startTest');
-    setLabel(btn, kind === 'main' ? '시험 시작' : '재시험 시작');
+    setLabel(btn, (cum ? '누적 ' : '') + (kind === 'main' ? '시험 시작' : '재시험 시작'));
     btn.hidden = passed;
-    $('#studyBarNote').textContent = passed ? '통과한 회예요' : '다 외웠으면 시험을 시작하세요';
+    $('#studyBarNote').textContent = passed ? (cum ? '누적 시험을 통과한 회예요' : '통과한 회예요') : '다 외웠으면 시험을 시작하세요';
     show('study');
   }
   $('#startTest').addEventListener('click', (e) => twoTap(e.currentTarget, '한 번 더 누르면 시작 · 시작하면 단어를 다시 볼 수 없어요', () => beginTest(studyN)));
@@ -485,29 +554,32 @@ window.__vocabStart = function () {
   /* ---------- 시험 ---------- */
   function beginTest(n) {
     const unit = book.units[n - 1];
+    const id = curBook().id;
     mutate((s) => {
-      const kind = nextKind(unitsOf(s, book.id)[n]);
+      const kind = nextKind(unitsOf(s, id)[n]);
       const plan = C.testPlan(kind);
       const now = Date.now();
-      const questions = C.buildTest(unit.words, Math.random, unit.words, plan.count);
-      s.active = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), bookId: book.id, n, kind, questions, answers: questions.map(() => null), startedAt: now, endsAt: now + plan.minutes * 60000 };
+      const questions = cum
+        ? C.buildCumTest(book.units, n, Math.random, plan.count)
+        : C.buildTest(unit.words, Math.random, unit.words, plan.count);
+      s.active = { id: now.toString(36) + Math.random().toString(36).slice(2, 7), bookId: id, n, kind, questions, answers: questions.map(() => null), startedAt: now, endsAt: now + plan.minutes * 60000 };
     });
     run = { ...S.active, answers: S.active.answers.slice(), from: 'home' };
     renderTest();
   }
   function startPractice(n) {
-    const unit = book.units[n - 1];
+    const all = wordsOf(n);
     const st = unitState(n);
-    const words = unit.words.filter(([w]) => ((st && st.lastWrong) || []).includes(w));
+    const words = all.filter(([w]) => ((st && st.lastWrong) || []).includes(w));
     if (!words.length) return;
-    const questions = C.buildTest(words, Math.random, unit.words);
-    run = { id: 'practice', bookId: book.id, n, kind: 'practice', questions, answers: questions.map(() => null), startedAt: Date.now(), endsAt: null, from: 'wrong' };
+    const questions = C.buildTest(words, Math.random, all);
+    run = { id: 'practice', bookId: curBook().id, n, kind: 'practice', questions, answers: questions.map(() => null), startedAt: Date.now(), endsAt: null, from: 'wrong' };
     renderTest();
   }
   function renderTest() {
     const r = run;
     const label = r.kind === 'practice' ? '틀린 단어 연습' : r.kind === 'main' ? '본시험' : '재시험';
-    $('#testTitle').textContent = `${unitTitle(r.n)} ${label} · ${r.questions.length}문제`;
+    $('#testTitle').textContent = `${testTitle(r.n)} ${label} · ${r.questions.length}문제`;
     $('#testNote').textContent = r.kind === 'practice'
       ? '연습은 시간 제한이 없고 점수와 통과에 들어가지 않아요.'
       : `${C.passMark(r.questions.length)}개 이상(90%) 맞히면 통과예요. 시간이 다 되면 자동으로 제출돼요.`;
@@ -615,7 +687,7 @@ window.__vocabStart = function () {
       `[단어 다시 보기]로 외운 뒤 재시험(무작위 ${re.count}문제 · ${re.minutes}분, ${C.passMark(re.count)}개 이상 통과)을 보세요.`;
   }
   function listWrong(n, wrong, title) {
-    const meaning = new Map(book.units[n - 1].words);
+    const meaning = new Map(wordsOf(n));
     $('#rWrongTitle').textContent = wrong.length ? `${title} ${wrong.length}개` : '틀린 단어가 없어요';
     $('#rWrong').innerHTML = wrong.map((w) => `<li><b lang="en">${esc(w)}</b> — ${esc(meaning.get(w) || '')}</li>`).join('');
   }
@@ -632,7 +704,7 @@ window.__vocabStart = function () {
   function showResult(n, practice, grade, from, extra) {
     shown = { n, practice, from };
     const st = unitState(n);
-    $('#rTitle').textContent = `${unitTitle(n)} ${practice ? '연습 결과' : '성적표'}`;
+    $('#rTitle').textContent = `${testTitle(n)} ${practice ? '연습 결과' : '성적표'}`;
     $('#rScore').textContent = `${grade.correct}/${grade.total}`;
     let detail = `정답률 ${Math.round((grade.correct / grade.total) * 100)}% · 고르기 ${grade.mc[0]}/${grade.mc[1]} · 쓰기 ${grade.sp[0]}/${grade.sp[1]}`;
     if (!practice) {
@@ -648,7 +720,7 @@ window.__vocabStart = function () {
   function showSummary(n) {
     const st = unitState(n);
     shown = { n, practice: false, from: 'home' };
-    $('#rTitle').textContent = `${unitTitle(n)} 성적표`;
+    $('#rTitle').textContent = `${testTitle(n)} 성적표`;
     $('#rScore').textContent = `${st.first.correct}/${st.first.total}`;
     $('#rDetail').textContent = `처음 점수 · 고르기 ${st.first.mc[0]}/${st.first.mc[1]} · 쓰기 ${st.first.sp[0]}/${st.first.sp[1]} · 시험 ${st.attempts}번`;
     setStatus(n, false, st, null);
@@ -681,7 +753,7 @@ window.__vocabStart = function () {
     const name = C.cleanName($('#name').value);
     if (!name) { $('#copyMsg').textContent = '이름을 먼저 넣어 주세요.'; $('#name').focus(); return; }
     mutate((s) => { s.name = name; });
-    const line = C.formatResultLine(book, shown.n, name, unitState(shown.n));
+    const line = C.formatResultLine(curBook(), shown.n, name, unitState(shown.n));
     if (await copyText(line)) {
       $('#copyMsg').textContent = '복사했어요. 담당 선생님 카톡에 붙여넣어 보내 주세요.';
       $('#copyBox').hidden = true;
@@ -694,13 +766,13 @@ window.__vocabStart = function () {
 
   /* ---------- 오답 단어장 ---------- */
   function renderWrong() {
-    const units = unitsOf(S, book.id);
-    $('#wrongTitle').textContent = `${book.name} · 오답 단어장`;
+    const units = unitsOf(S, curBook().id);
+    $('#wrongTitle').textContent = `${curBook().name} · 오답 단어장`;
     const list = book.units.filter((u) => units[u.n] && (units[u.n].lastWrong || []).length);
     $('#wrongList').innerHTML = list.length ? list.map((u) => {
-      const meaning = new Map(u.words);
+      const meaning = new Map(wordsOf(u.n));
       const ws = units[u.n].lastWrong;
-      return `<section class="panel wrong-unit" data-n="${u.n}"><h3>${esc(unitTitle(u.n))} · ${ws.length}개</h3>` +
+      return `<section class="panel wrong-unit" data-n="${u.n}"><h3>${esc(testTitle(u.n))} · ${ws.length}개</h3>` +
         `<ul class="words">${ws.map((w) => `<li class="wrong-word" data-word="${esc(w)}"><b lang="en">${esc(w)}</b> — ${esc(meaning.get(w) || '')}</li>`).join('')}</ul>` +
         `<div class="row"><button type="button" class="btn ghost" data-practice="${u.n}">틀린 단어만 연습</button></div></section>`;
     }).join('') : '<p class="panel">아직 틀린 단어가 없어요.</p>';
@@ -737,9 +809,10 @@ window.__vocabStart = function () {
   function resume() {
     const a = S.active;
     if (!a || !Array.isArray(a.questions) || !Array.isArray(a.answers)) return false;
-    const b = BOOKS.find((x) => x.id === a.bookId);
+    const b = BOOKS.find((x) => x.id === C.baseId(a.bookId));
     if (!b) { mutate((s) => { s.active = null; }); return false; }
     book = b;
+    cum = C.isCumId(a.bookId);
     renderTabs();
     run = { ...a, answers: a.answers.slice(), from: 'home' };
     if (Date.now() >= a.endsAt) submit(true); else renderTest();
@@ -829,9 +902,10 @@ async function flush(){if(MOCK||!desk)return;var q=LSg(PENDING,[]);if(!q.length)
   var left=[];for(var i=0;i<q.length;i++){try{var r=await desk.rpc('bestian_vocab_submit',q[i]);if(r.error&&!/BAD_INPUT/.test(r.error.message))left.push(q[i])}catch(e){left.push(q[i])}}
   LSs(PENDING,left);syncNote(left.length?'선생님께 아직 못 보낸 결과 '+left.length+'개 (인터넷 연결되면 자동 전송)':'결과 전송됨 ✓')}
 window.__vocabReport=function(x){
-  var book=(window.VOCAB_BOOKS||[]).find(function(b){return b.id===x.bookId})||{name:x.bookId,unit:'day'};
-  var q=LSg(PENDING,[]);q.push({p_code:CODE,p_student:ME.id,p_name:ME.name,p_book:x.bookId,p_book_name:book.name,p_n:x.n,
-    p_unit_label:book.unit==='lesson'?x.n+'강':'Day '+x.n,p_kind:x.kind==='retake'?'retake':'main',p_grade:x.grade,p_state:x.state,
+  var C=window.VocabCore,isCum=C.isCumId(x.bookId);
+  var book=(window.VOCAB_BOOKS||[]).find(function(b){return b.id===C.baseId(x.bookId)})||{name:x.bookId,unit:'day'};
+  var q=LSg(PENDING,[]);q.push({p_code:CODE,p_student:ME.id,p_name:ME.name,p_book:x.bookId,p_book_name:isCum?C.cumBook(book).name:book.name,p_n:x.n,
+    p_unit_label:isCum?C.cumLabel(book,x.n):C.unitLabel(book,x.n),p_kind:x.kind==='retake'?'retake':'main',p_grade:x.grade,p_state:x.state,
     p_took_sec:Math.round((x.took||0)/1000),p_at:new Date().toISOString()});
   LSs(PENDING,q);flush()};
 window.addEventListener('online',flush);setInterval(flush,60000);

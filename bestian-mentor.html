@@ -2255,6 +2255,7 @@ render();
     return String(s == null ? '' : s).normalize('NFKC').toLowerCase()
       .replace(/[‐-―−﹣－]/g, '-')
       .replace(/[‘’ʼ]/g, "'")
+      .replace(/[~～∼〜]/g, ' ')
       .replace(/\s+/g, ' ').trim().replace(/\.$/, '');
   }
 
@@ -2276,6 +2277,20 @@ render();
   }
 
   function unitLabel(book, n) { return book.unit === 'lesson' ? `${n}강` : `Day ${n}`; }
+
+  // 누적 시험은 단어장마다 '누적' 단어장이 하나 더 있는 것처럼 점수와 통과를 따로 기록한다
+  const CUM = '~cum';
+  const isCumId = (id) => String(id).endsWith(CUM);
+  const baseId = (id) => (isCumId(id) ? String(id).slice(0, -CUM.length) : String(id));
+  function cumBook(book) { return { ...book, id: book.id + CUM, name: `${book.name} 누적`, short: `${book.short} 누적` }; }
+  function cumLabel(book, n) {
+    if (n <= 1) return unitLabel(book, n);
+    return book.unit === 'lesson' ? `1~${n}강` : `Day 1~${n}`;
+  }
+  // 첫 회부터 n회까지의 단어 (여러 회에 같은 단어가 있으면 나중 회의 뜻 하나만)
+  function cumWords(units, n) {
+    return [...new Map(units.filter((u) => u.n <= n).flatMap((u) => u.words)).entries()];
+  }
 
   function shuffle(arr, rng) {
     const a = arr.slice();
@@ -2311,6 +2326,17 @@ render();
     });
   }
 
+  // 누적 시험: 절반은 고른 회에서, 나머지 절반은 그 앞 회들에서. 한쪽이 모자라면 다른 쪽에서 채운다
+  function buildCumTest(units, n, rng = Math.random, count = PLANS.main.count) {
+    const all = cumWords(units, n);
+    const now = new Set((units.find((u) => u.n === n) || { words: [] }).words.map((w) => w[0]));
+    const cur = shuffle(all.filter((w) => now.has(w[0])), rng);
+    const old = shuffle(all.filter((w) => !now.has(w[0])), rng);
+    const fromOld = Math.min(old.length, Math.max(Math.floor(count / 2), count - cur.length));
+    const picked = cur.slice(0, count - fromOld).concat(old.slice(0, fromOld));
+    return buildTest(picked, rng, all);
+  }
+
   function gradeTest(questions, answers) {
     const mc = [0, 0], sp = [0, 0], wrong = [];
     questions.forEach((q, i) => {
@@ -2336,10 +2362,13 @@ render();
     return s;
   }
 
-  function isUnlocked(bookState, n, mode) {
+  // 앞 회를 일반이든 누적이든 한 가지로 통과하면 다음 회가 열린다
+  function isUnlocked(bookState, n, mode, otherState) {
     if (mode === 'teacher' || n === 1) return true;
-    const prev = bookState && bookState.units && bookState.units[n - 1];
-    return !!(prev && prev.passedAt != null);
+    return [bookState, otherState].some((b) => {
+      const prev = b && b.units && b.units[n - 1];
+      return !!(prev && prev.passedAt != null);
+    });
   }
 
   function formatResultLine(book, n, name, unitState) {
@@ -2401,12 +2430,14 @@ render();
 
   return {
     PASS_RATE, HEAD, passMark, normalizeAnswer, isCorrectSpelling, spellHint, cleanName, unitLabel,
-    testPlan, buildTest, gradeTest, recordAttempt, isUnlocked, formatResultLine, parseResultLine, resultId, mergeResult,
+    testPlan, buildTest, buildCumTest, cumWords, cumBook, cumLabel, isCumId, baseId, gradeTest, recordAttempt, isUnlocked, formatResultLine, parseResultLine, resultId, mergeResult,
   };
 });
 </script>
 <script>
-window.VOCAB_BOOK_META=[{"id":"wm-suneung","name":"워드마스터 수능 2000","short":"워드마스터 수능","unit":"day","units":50,"size":40},{"id":"wm-hyper","name":"워드마스터 하이퍼 2000","short":"워드마스터 하이퍼","unit":"lesson","units":50,"size":20},{"id":"hackers","name":"해커스 보카","short":"해커스","unit":"day","units":45,"size":40}];
+window.VOCAB_BOOK_META=[{"id":"wm-suneung","name":"워드마스터 수능 2000","short":"워드마스터 수능","unit":"day","units":50,"size":40},{"id":"wm-hyper","name":"워드마스터 하이퍼 2000","short":"워드마스터 하이퍼","unit":"lesson","units":50,"size":20},{"id":"hackers","name":"해커스 보카","short":"해커스","unit":"day","units":45,"size":40},{"id":"wm-highest","name":"워드마스터 하이스트","short":"하이스트","unit":"day","units":50,"size":30},{"id":"nv-etym","name":"능률보카 어원편","short":"능률 어원편","unit":"day","units":60,"size":24},{"id":"nv-2200","name":"능률 VOCA 수능 완성 2200","short":"능률 2200","unit":"day","units":55,"size":40}];
+/* 누적 시험은 단어장마다 따로 모은다 */
+window.VOCAB_BOOK_META=window.VOCAB_BOOK_META.concat(window.VOCAB_BOOK_META.map(function(b){return window.VocabCore.cumBook(b)}));
 </script>
 <script>
 /* 영단어 성적표 — 멘토 센터·운영 계획 공용 (VocabCore, VOCAB_BOOK_META, claude.use('db')의 vresults) */
@@ -2427,12 +2458,13 @@ window.VOCAB_BOOK_META=[{"id":"wm-suneung","name":"워드마스터 수능 2000",
   let live = false;
   let cur = META[0] ? META[0].id : '';
 
-  $('#vsOpen').innerHTML = META.map((b) => `<a class="btn" href="english-words.html#${esc(b.id)}">${esc(b.name)} 열기</a>`).join('');
+  $('#vsOpen').innerHTML = META.filter((b) => !C.isCumId(b.id)).map((b) => `<a class="btn" href="english-words.html#${esc(b.id)}">${esc(b.name)} 열기</a>`).join('');
 
   function render() {
     const b = META.find((x) => x.id === cur) || META[0];
     if (!b) return;
-    $('#vsBooks').innerHTML = META.map((x) => `<button type="button" data-book="${esc(x.id)}" aria-pressed="${x.id === b.id}">${esc(x.name)} (${RS.filter((r) => r.bookId === x.id).length}건)</button>`).join('');
+    // 누적은 본 학생이 있는 단어장만 보여 준다
+    $('#vsBooks').innerHTML = META.filter((x) => !C.isCumId(x.id) || x.id === b.id || RS.some((r) => r.bookId === x.id)).map((x) => `<button type="button" data-book="${esc(x.id)}" aria-pressed="${x.id === b.id}">${esc(x.name)} (${RS.filter((r) => r.bookId === x.id).length}건)</button>`).join('');
     const rs = RS.filter((r) => r.bookId === b.id);
     const names = [...new Set(rs.map((r) => r.name))].sort((x, y) => x.localeCompare(y, 'ko'));
     const sp = rs.reduce((a, r) => [a[0] + r.sp[0], a[1] + r.sp[1]], [0, 0]);
