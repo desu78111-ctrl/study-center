@@ -97,7 +97,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 .dk-rep{background:var(--panel2);border-radius:8px;padding:5px 9px;font-weight:700;color:var(--blued)}
 #dkPill{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;background:#3d4f8a;color:#fff;border-radius:999px;padding:8px 18px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.2);text-decoration:none;font-variant-numeric:tabular-nums}
 #dkPop,#dkUp{position:fixed;inset:0;z-index:30;background:rgba(15,25,40,.55);display:flex;align-items:center;justify-content:center;padding:18px}
-#dkPop[hidden],#dkUp[hidden],#dkPill[hidden]{display:none}
+#dkPop[hidden],#dkUp[hidden],#dkPill[hidden],#rlBadge[hidden]{display:none}
 #dkPop .box,#dkUp .box{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:22px;display:grid;gap:12px;text-align:center;border-top:8px solid var(--blue)}
 #dkPop .box.call{border-top-color:var(--red)}#dkPop .box.notice{border-top-color:var(--yellow)}
 #dkPop .box small{color:var(--mute);font-weight:700}#dkPop .box p{margin:0;font-size:20px;font-weight:900;white-space:pre-wrap;word-break:break-word}
@@ -148,7 +148,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
   <div class="me"><div class="who" id="who" hidden></div><img src="logo.png" alt="BESTIAN"></div>
 </div></div>
 <nav aria-label="메뉴"><div class="in">
-  <a href="#planner">스케줄러</a><a href="#desk">🙋 데스크</a><a href="#history">한국사</a><a href="english-words.html">영단어</a><a href="#korean">매삼비 매삼문</a><a href="#rules">일과표·규칙</a><a href="bestian-live-seats.html">온라인 실시간</a><a href="bestian-live-seats.html#rank">순위</a><a href="#league">🏃 순공 마라톤</a>
+  <a href="#planner">스케줄러</a><a href="#desk">🙋 데스크</a><a href="#relay">✉️ 전달 <span id="rlBadge" class="chip" style="background:var(--red)" hidden></span></a><a href="#history">한국사</a><a href="english-words.html">영단어</a><a href="#korean">매삼비 매삼문</a><a href="#rules">일과표·규칙</a><a href="bestian-live-seats.html">온라인 실시간</a><a href="bestian-live-seats.html#rank">순위</a><a href="#league">🏃 순공 마라톤</a>
 </div></nav>
 
 <!-- 홈 화면 앱 설치 안내: 갤럭시는 [설치], 아이폰은 누르는 순서, 카카오톡 등 앱 안에서는 다른 브라우저로 열기. 이미 앱으로 열었으면 안 보인다 -->
@@ -191,6 +191,21 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
       <div class="ticks"><span>9</span><span>12</span><span>15</span><span>18</span><span>21</span><span>24</span></div>
       <div class="tl" id="plList"></div>
     </div>
+  </div>
+</div></section>
+
+<section class="view" id="v-relay" hidden><div class="wrap">
+  <div class="title"><h2>전달</h2><span>선생님이 보낸 말을 보고, 담당 멘토에게 글을 보내요</span></div>
+  <div class="panel dk-form">
+    <h3 style="margin:0">멘토에게 보내기</h3>
+    <div class="hint" id="rlTo">담당 멘토를 찾는 중…</div>
+    <textarea class="inp" id="rlBody" rows="3" maxlength="500" placeholder="예: 이번 주 상담 때 수학 공부법을 물어보고 싶어요"></textarea>
+    <button class="btn" type="button" id="rlSend" style="font-size:17px">멘토에게 보내기</button>
+    <div class="hint" id="rlErr" role="status">바로 답이 필요하면 데스크에 말해 주세요.</div>
+  </div>
+  <div class="g2">
+    <div class="panel"><h3>받은 전달</h3><div id="rlIn"></div></div>
+    <div class="panel"><h3>내가 보낸 글</h3><div id="rlSent"></div></div>
   </div>
 </div></section>
 
@@ -287,7 +302,7 @@ function minutesOf(row,isToday){if(!row||!row.check_in_time)return 0;var ci=tMin
 
 /* ===== 상태 ===== */
 var ME=LSg('bs_student',null),SEAT=null,ROWS=[],TODAY=null,chan=null;
-var views=['planner','desk','history','korean','rules','league'];
+var views=['planner','desk','relay','history','korean','rules','league'];
 function route(){var h=(location.hash||'').replace('#','');var cur=views.indexOf(h)>-1?h:'planner';
   $('#v-login').hidden=!!ME;views.forEach(function(v){$('#v-'+v).hidden=!ME||v!==cur});
   document.querySelectorAll('nav a').forEach(function(a){if(a.getAttribute('href')==='#'+cur)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
@@ -447,6 +462,7 @@ boot();
 })();
 </script>
 
+<script src="bestian-relay.js"></script>
 <!-- ===== 데스크 연결: 요청 보내기 · 깨우기 · 데스크 메시지 (모든 탭에서 동작) ===== -->
 <a id="lvPill" href="#desk" hidden></a>
 <a id="dkPill" href="#desk" hidden></a>
@@ -518,25 +534,47 @@ var ME=null,SEAT=null,REQ=[],MSG=[],BONUS=0,chan=null,FORM=null,PHOTO=null,SENDI
 var SEENK='bdesk_seen';function seen(){return LSg(SEENK,{})}function markSeen(k){var s=seen();s[k]=1;LSs(SEENK,s)}
 
 function meNow(){var m=LSg('bs_student',null);return m&&m.id?m:null}
-async function checkMe(){var m=meNow();if((m&&m.id)!==(ME&&ME.id)){ME=m;REQ=[];MSG=[];BONUS=0;SEAT=null;stopLive();if(ME){try{SEAT=await api.seat(ME.id)}catch(e){}startLive()}render()}}
+async function checkMe(){var m=meNow();if((m&&m.id)!==(ME&&ME.id)){ME=m;REQ=[];MSG=[];BONUS=0;SEAT=null;RL=null;RLERR=false;POP=null;stopLive();if(ME){try{SEAT=await api.seat(ME.id)}catch(e){}startLive()}render()}}
 /* 전날 닫히지 않은 내 깨우기는 자동으로 닫는다 (남아 있으면 오늘 깨우기가 '진행 중'으로 막힘) */
 var staleKey='';
 async function closeStale(d){if(MOCK||!ddb||!ME||staleKey===ME.id+d)return;try{var r=await ddb.from('bestian_desk_requests').update({status:'done',done_at:new Date(now()).toISOString(),done_by:'자동 마감'}).eq('student_id',ME.id).in('kind',['wake','leave']).in('status',['new','doing']).lt('biz_date',d);if(!r.error)staleKey=ME.id+d}catch(e){}}
-async function load(){if(!ME)return;var d=bizToday();await closeStale(d);try{var r=await Promise.all([api.reqs(ME.id,d),api.msgs(ME.id,d),api.bonus(ME.id,d)]);REQ=r[0];MSG=r[1];BONUS=r[2]}catch(e){}render()}
+async function load(){if(!ME)return;relayLoad();var d=bizToday();await closeStale(d);try{var r=await Promise.all([api.reqs(ME.id,d),api.msgs(ME.id,d),api.bonus(ME.id,d)]);REQ=r[0];MSG=r[1];BONUS=r[2]}catch(e){}render()}
 var tmr=null;function onChange(){clearTimeout(tmr);tmr=setTimeout(load,200)}
 function startLive(){load();if(MOCK||!ddb||!ME)return;
   try{chan=ddb.channel('bdesk-'+ME.id).on('postgres_changes',{event:'*',schema:'public',table:'bestian_desk_requests',filter:'student_id=eq.'+ME.id},onChange)
     .on('postgres_changes',{event:'*',schema:'public',table:'bestian_desk_messages'},onChange)
     .on('postgres_changes',{event:'*',schema:'public',table:'bestian_desk_wake_bonus',filter:'student_id=eq.'+ME.id},onChange).subscribe()}catch(e){}}
 function stopLive(){try{if(chan&&ddb)ddb.removeChannel(chan)}catch(e){}chan=null}
-if(MOCK)window.addEventListener('storage',function(e){if(e.key===MK)onChange();if(e.key==='bs_student')checkMe()});
+if(MOCK)window.addEventListener('storage',function(e){if(e.key===MK||(window.BRelay&&e.key===BRelay.MK))onChange();if(e.key==='bs_student')checkMe()});
 
 function wakesToday(){return REQ.filter(function(r){return r.kind==='wake'})}
 function activeWake(){return wakesToday().filter(function(r){return r.status==='new'||r.status==='doing'})[0]||null}
 function left(){return WAKE_MAX+BONUS-wakesToday().length}
 
 /* ===== 그리기 ===== */
-function render(){renderLeave();renderWake();renderMine();renderMsgs();popup()}
+function render(){renderLeave();renderWake();renderMine();renderMsgs();renderRelay();popup()}
+/* ===== 전달: 선생님이 보낸 말 받기, 담당 멘토에게 보내기 (규칙과 저장소는 bestian-relay.js) ===== */
+var RL=null,RLERR=false,RAPI=window.BRelay?BRelay.student(ddb,MOCK):null;
+function relayMe(m){return {id:m.id,name:m.name,school:((m.school||'')+' '+(m.grade||'')).trim()}}
+async function relayLoad(){var m=ME;if(!RAPI||!m)return;var d=null;try{d=await RAPI.inbox(relayMe(m))}catch(e){}
+  if(!ME||ME.id!==m.id)return;RLERR=!d;if(d){RL=d;
+    /* 확인을 눌렀는데 인터넷이 끊겨 서버에 못 남긴 것은 다시 보낸다 */
+    var s=seen();d.items.forEach(function(x){if(!x.read&&s['l'+m.id+'_'+x.id])RAPI.ack(relayMe(m),x.id).catch(function(){})})}
+  renderRelay();popup()}
+function relayUnread(){if(!RL||!ME)return [];var s=seen();return RL.items.filter(function(x){return !x.read&&!s['l'+ME.id+'_'+x.id]})}
+function dayHm(t){var d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+hm(t)}
+function renderRelay(){var n=relayUnread().length,b=$('#rlBadge');b.hidden=!n;b.textContent=n;if(!ME)return;
+  if(!RL){var w='<div class="empty">'+(RLERR?'불러오지 못했어요. 인터넷을 확인해 주세요.':'불러오는 중…')+'</div>';$('#rlIn').innerHTML=w;$('#rlSent').innerHTML=w;$('#rlTo').textContent=RLERR?'지금은 담당 멘토를 확인할 수 없어요.':'담당 멘토를 찾는 중…';return}
+  $('#rlTo').innerHTML=RL.mentor?'담당 멘토: <b>'+esc(RL.mentor)+'</b>':'담당 멘토가 아직 정해지지 않아 <b>멘토 전체</b>에게 보내요.';
+  $('#rlIn').innerHTML=RL.items.length?RL.items.slice().reverse().map(function(x){return '<div class="dk-item"><div class="h"><span class="chip" style="background:var(--blue)">'+esc(x.from_name)+'</span><span class="t">'+dayHm(x.created_at)+'</span></div><div style="font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.body)+'</div></div>'}).join(''):'<div class="empty">아직 받은 전달이 없어요</div>';
+  $('#rlSent').innerHTML=RL.sent.length?RL.sent.slice().reverse().map(function(x){return '<div class="dk-item"><div class="h"><span class="chip" style="background:var(--blue)">'+esc(x.to_name)+'</span><span class="dk-st '+(x.read?'done':'new')+'">'+(x.read?'멘토가 확인함':'보냄')+'</span><span class="t">'+dayHm(x.created_at)+'</span></div><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.body)+'</div></div>'}).join(''):'<div class="empty">아직 보낸 글이 없어요</div>'}
+async function relaySend(){var m=ME,err=$('#rlErr'),btn=$('#rlSend'),body=$('#rlBody').value.trim();if(!m||!RAPI||btn.disabled)return;
+  if(!body){err.textContent='내용을 적어 주세요';$('#rlBody').focus();return}
+  btn.disabled=true;err.textContent='보내는 중…';
+  try{var r=await RAPI.send(relayMe(m),body);$('#rlBody').value='';err.textContent=r.to_name+'에게 보냈어요.';relayLoad()}
+  catch(e){err.textContent=/RELAY_LIMIT/.test(String(e&&e.message))?'오늘은 더 보낼 수 없어요. 급하면 데스크에 말해 주세요.':'보내지 못했어요. 적은 글은 그대로 있으니 잠시 뒤 다시 눌러 주세요.'}
+  btn.disabled=false}
+$('#rlSend').addEventListener('click',relaySend);
 function renderWake(){var box=$('#dkWake'),pill=$('#dkPill'),up=$('#dkUp');
   if(!ME){box.innerHTML='<div class="hint">먼저 학생 확인(네 자리 번호)을 해 주세요.</div>';pill.hidden=true;up.hidden=true;return}
   var w=activeWake(),onDesk=location.hash==='#desk';
@@ -605,12 +643,13 @@ function popup(){if(!ME){$('#dkPop').hidden=true;return}if(POP&&!$('#dkPop').hid
   MSG.forEach(function(m){if(m.student_id?!m.read_at&&!s['m'+m.id]:!s['n'+m.id])q.push({k:m.student_id?'m'+m.id:'n'+m.id,id:m.id,personal:!!m.student_id,kind:m.kind,title:m.kind==='notice'?'📢 전체 공지':m.kind==='call'?'🙋 데스크 호출':'💬 데스크 메시지',body:m.body,t:m.created_at})});
   REQ.forEach(function(r){var lv=r.kind==='leave'?BLeave.state(r,now()):'';if(lv==='back'||lv==='cancel')return;
     if(r.reply&&!s['r'+r.id+'_'+r.replied_at])q.push({k:'r'+r.id+'_'+r.replied_at,kind:lv==='deny'?'call':'msg',title:lv==='deny'?'🚫 지금은 나갈 수 없어요':lv?'✅ 나가도 돼요':'↩ 데스크 답장 · '+KIND[r.kind],body:r.reply,t:r.replied_at})});
+  relayUnread().forEach(function(x){q.push({k:'l'+ME.id+'_'+x.id,relay:x.id,kind:'msg',title:'✉️ '+esc(x.from_name)+' 선생님이 보낸 전달',body:x.body,t:x.created_at})});
   if(!q.length){$('#dkPop').hidden=true;POP=null;return}
   POP=q[0];$('#dkPopBox').className='box '+POP.kind;
   $('#dkPopBox').innerHTML='<small>'+POP.title+' · '+hm(POP.t)+'</small><p>'+esc(POP.body)+'</p><button class="btn" type="button" id="dkPopOk" style="font-size:17px;padding:12px">확인했어요</button>';
   $('#dkPop').hidden=false;try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}
 document.addEventListener('click',async function(e){var t=e.target;
-  if(t.id==='dkPopOk'&&POP){var p=POP;markSeen(p.k);POP=null;$('#dkPop').hidden=true;if(p.personal){try{await api.readMsg(p.id)}catch(er){}}popup();return}});
+  if(t.id==='dkPopOk'&&POP){var p=POP;markSeen(p.k);POP=null;$('#dkPop').hidden=true;if(p.personal){try{await api.readMsg(p.id)}catch(er){}}if(p.relay&&ME){renderRelay();RAPI.ack(relayMe(ME),p.relay).then(relayLoad,function(){/* relayLoad 가 다시 보낸다 */})}popup();return}});
 
 /* ===== 요청 양식 ===== */
 var OPTS={material:['일일N제','수학 프린트','단어시험지','교재','필기구','기타'],call:['화장실 열쇠','몸이 안 좋아요','자리 문제','덥거나 추워요','기타']};

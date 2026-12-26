@@ -65,6 +65,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-mentoring.js"></script>
+<script src="bestian-relay.js"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
    멘토 센터의 원래 코드는 그대로 두고, 저장 위치만 데스크 서버(bestian_mc_docs 표)로 바뀝니다.
@@ -591,6 +592,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 <nav aria-label="멘토 센터 메뉴">
   <div class="wrap">
     <a href="#mentor">상담</a>
+    <a href="#relay">전달 <span id="rlBadge" hidden></span></a>
     <a href="#prereg">사전 신청 명단</a>
     <a href="#sched">스케줄러 검사</a>
     <a href="#weekly">주간 관리</a>
@@ -603,6 +605,33 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 </nav>
 
 <main><div class="wrap">
+
+<!-- ===== 전달: 멘토·학생에게 보내기, 받은 전달, 확인한 사람 ===== -->
+<section class="view" id="v-relay" hidden>
+<style>
+#v-relay textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;background:var(--surface);color:var(--fg);resize:vertical;box-sizing:border-box}
+#v-relay .rl{border-top:1px solid var(--line);padding:11px 0;display:grid;gap:5px}
+#v-relay .rl:first-child{border-top:0}
+#v-relay .rl.new{border-left:4px solid var(--yellow);padding-left:10px}
+#v-relay .rl .h{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:center;font-size:13.5px}
+#v-relay .rl p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#v-relay .rl .a{display:flex;gap:6px;flex-wrap:wrap}
+#v-relay details{font-size:13.5px}#v-relay summary{cursor:pointer;font-weight:700}
+#rlBadge[hidden]{display:none!important}#rlBadge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:#b02a37;color:#fff;font-size:12px;text-align:center;box-sizing:border-box}
+</style>
+  <div class="sec-title"><h2>전달</h2><span>멘토와 학생에게 보내고, 누가 확인했는지 봅니다 · 30일 동안 남아요</span></div>
+  <div class="panel" id="rlForm" style="display:grid;gap:12px">
+    <h3 style="margin:0">보내기</h3>
+    <label class="field"><span>받는 사람</span><select class="sel" id="rlTo"></select></label>
+    <label class="field"><span>전할 말 <b id="rlCnt" class="num" style="font-weight:500">0 / 500</b></span><textarea id="rlBody" maxlength="500" placeholder="예: 내일 상담은 3시부터 시작합니다."></textarea></label>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" type="button" id="rlSend">보내기</button><span class="hint" id="rlMsg" role="status"></span></div>
+    <p class="hint" style="margin:0">학생은 학생 센터를 열면 팝업으로 봅니다. 학생 확인은 네 자리 번호뿐이니 성적이나 상담 내용은 적지 마세요. 멘토에게 보낸 글은 로그인한 선생님만 봅니다.</p>
+  </div>
+  <div class="grid2">
+    <div class="panel"><div class="msg-head" style="margin-bottom:8px"><h3 style="margin:0">받은 전달</h3><select class="sel" id="rlMe" aria-label="받은 전달 볼 멘토" style="width:auto"></select></div><div id="rlIn"><span class="hint">불러오는 중…</span></div></div>
+    <div class="panel"><div class="msg-head" style="margin-bottom:8px"><h3 style="margin:0">보낸 전달</h3><label class="hint"><input type="checkbox" id="rlAll"> 다른 선생님이 보낸 것도 보기</label></div><div id="rlOut"><span class="hint">불러오는 중…</span></div></div>
+  </div>
+</section>
 
 <!-- ===== 사전 신청 명단 ===== -->
 <section class="view" id="v-prereg" hidden>
@@ -1228,7 +1257,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   function fallback(text,done){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(ta);ok?done():toast('복사가 막혀 있어요. 문구를 길게 눌러 직접 복사하세요')}
 
   /* ---------- routing ---------- */
-  const views=['mentor','prereg','sched','weekly','live','history','korean','vocab','rules'];
+  const views=['mentor','relay','prereg','sched','weekly','live','history','korean','vocab','rules'];
   function route(){
     let h=(location.hash||'').replace('#','');if(h==='counsel'){h='mentor'}const later=f=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):setTimeout(f,0);if(h==='scores'){h='history';later(()=>window.hSub&&window.hSub('scores'))}if(h==='mscores'){h='korean';later(()=>window.kSub&&window.kSub('scores'))}const cur=views.includes(h)?h:'mentor';
     views.forEach(v=>{$('#v-'+v).hidden=v!==cur});
@@ -2713,4 +2742,68 @@ window.VOCAB_BOOK_META=window.VOCAB_BOOK_META.concat(window.VOCAB_BOOK_META.map(
 })();
 </script>
 
+
+<script>
+/* ===== 전달: 규칙과 저장소는 bestian-relay.js ===== */
+(function(){
+"use strict";
+const $=s=>document.querySelector(s),R=window.BRelay,MOCK=/[?&]mock=1/.test(location.search);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const byName=(a,b)=>a.name.localeCompare(b.name,'ko');
+let api=null,me=null,MT=[],ST=[],D={relay:[],reads:[]},loaded=false,reply=null,busy=false,tm=0,openIds=new Set();
+const mName=id=>(MT.find(m=>m.id===id)||{}).name||'';
+function mine(){let id='';try{id=localStorage.getItem('bestian-my-mentor')||''}catch(e){}if(mName(id))return id;
+  const n=String(me&&me.name||'').trim();return n.length>1&&(MT.find(m=>m.name.includes(n))||{}).id||''}
+/* 받는 사람 값: 종류|id */
+function target(v){const i=v.indexOf('|'),k=v.slice(0,i),id=v.slice(i+1);
+  if(k==='reply')return reply&&{to_kind:'student',to_key:reply.student_key,to_name:reply.from_name};
+  if(k==='mentors')return {to_kind:k,to_name:'멘토 전체'};if(k==='students')return {to_kind:k,to_name:'학생 전체'};
+  if(k==='mentor')return {to_kind:k,to_id:id,to_name:mName(id)};if(k==='mentee')return {to_kind:k,to_id:id,to_name:mName(id)+' 멘토 학생'};
+  const s=ST.find(x=>x.id===id);return s?{to_kind:'student',to_id:id,to_name:s.name}:null}
+function drawTo(){const sel=$('#rlTo'),old=sel.value,my=mine(),o=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`,n=id=>ST.filter(s=>s.mentorId===id).length;
+  const ms=MT.slice().sort((a,b)=>(b.id===my)-(a.id===my)||byName(a,b));
+  const h=o('','받는 사람을 고르세요')+(reply?o('reply|',reply.from_name+' 학생에게 답장'):'')+'<optgroup label="전체">'+o('mentors|','멘토 전체')+o('students|','학생 전체 (학생 센터를 쓰는 모든 학생)')+'</optgroup>'+
+    (ms.length?'<optgroup label="담당 학생">'+ms.map(m=>o('mentee|'+m.id,(m.id===my?'내 담당 학생 · ':'')+m.name+' 멘토 학생 '+n(m.id)+'명')).join('')+'</optgroup><optgroup label="멘토 한 명">'+ms.map(m=>o('mentor|'+m.id,m.name+' 멘토')).join('')+'</optgroup>':'')+
+    (ST.length?'<optgroup label="학생 한 명">'+ST.slice().sort(byName).map(s=>o('student|'+s.id,s.name+(s.school?' · '+s.school:''))).join('')+'</optgroup>':'');
+  if(sel._h!==h){sel._h=h;sel.innerHTML=h;sel.value=old;if(sel.selectedIndex<0)sel.value=''}
+  const m2=$('#rlMe'),h2='<option value="">멘토 앞으로 온 것 모두</option>'+MT.map(m=>o(m.id,m.name+' 멘토')).join('');if(m2._h!==h2){m2._h=h2;m2.innerHTML=h2}m2.value=my}
+function draw(){if(!me)return;drawTo();if(!loaded)return;
+  const key='s:'+me.email,read=new Set(D.reads.filter(x=>x.reader===key).map(x=>x.relay_id)),inn=D.relay.filter(r=>R.isForStaff(r,me.email,mine())),n=inn.filter(r=>!read.has(r.id)).length;
+  $('#rlBadge').hidden=!n;$('#rlBadge').textContent=n;
+  $('#rlIn').innerHTML=inn.length?inn.slice(0,100).map(r=>{const st=r.from_kind==='student',s=st&&ST.find(x=>x.id===r.student_id),un=!read.has(r.id);
+    return `<div class="rl${un?' new':''}"><div class="h"><b>${esc(r.from_name)}${st?' 학생':''}</b>${s&&s.school?'<span class="hint">'+esc(s.school)+'</span>':''}<span class="pill">${esc(r.to_name)}에게</span><span class="hint">${when(r.created_at)}</span></div><p>${esc(r.body)}</p>`+
+      `<div class="a">${un?'<button class="btn sm" type="button" data-rlok="'+r.id+'">확인했어요</button>':'<span class="pill done">확인함</span>'}${st?'<button class="btn ghost sm" type="button" data-rlre="'+r.id+'">답장</button>':''}</div></div>`}).join(''):'<span class="hint">받은 전달이 없어요.</span>';
+  const all=$('#rlAll').checked,out=D.relay.filter(r=>r.from_kind==='staff'&&(all||r.from_email===me.email));
+  $('#rlOut').innerHTML=out.length?out.slice(0,100).map(r=>{const c=R.receipt(r,D.reads,ST,MT),own=r.from_email===me.email||me.role==='admin';
+    return `<div class="rl"${r.cancelled_at?' style="opacity:.55"':''}><div class="h"><b>${esc(r.to_name)}</b>${all?'<span class="hint">'+esc(r.from_name)+' 보냄</span>':''}<span class="hint">${when(r.created_at)}</span>${r.cancelled_at?'<span class="pill">거둔 전달</span>':''}</div><p>${esc(r.body)}</p>`+
+      `<details data-rl="${r.id}"${openIds.has(r.id)?' open':''}><summary>확인 ${c.done.length}명${c.wait?' · 아직 '+c.wait.length+'명':''}</summary><div>확인: ${esc(c.done.join(', '))||'없음'}</div>${c.wait&&c.wait.length?'<div>아직: '+esc(c.wait.join(', '))+'</div>':''}</details>`+
+      (own&&!r.cancelled_at?'<div class="a"><button class="btn danger sm" type="button" data-rlx="'+r.id+'">보낸 전달 거두기</button></div>':'')+'</div>'}).join(''):'<span class="hint">보낸 전달이 없어요.</span>'}
+async function load(){if(!api)return;try{D=await api.load();loaded=true;draw()}
+  catch(e){if(!loaded){$('#rlIn').innerHTML='<span class="hint">전달을 불러오지 못했어요. 인터넷을 확인해 주세요. 계속 안 되면 서버 설정이 필요해요.</span>';$('#rlOut').innerHTML=''}}}
+function soon(){clearTimeout(tm);tm=setTimeout(load,250)}
+const msg=t=>{$('#rlMsg').textContent=t};
+async function send(){if(busy||!api)return;const t=target($('#rlTo').value),body=$('#rlBody').value.trim();
+  if(!t){msg('받는 사람을 골라 주세요.');$('#rlTo').focus();return}if(!body){msg('전할 말을 적어 주세요.');$('#rlBody').focus();return}
+  if(t.to_kind!=='student'&&t.to_kind!=='mentor'&&!confirm(t.to_name+'에게 보낼까요?\n\n'+body))return;
+  busy=true;$('#rlSend').disabled=true;msg('보내는 중…');
+  try{await api.send({...t,body});$('#rlBody').value='';$('#rlCnt').textContent='0 / 500';reply=null;$('#rlTo').value='';msg(t.to_name+'에게 보냈어요.');await load()}
+  catch(e){msg('보내지 못했어요. 적은 글은 그대로 있으니 잠시 뒤 다시 눌러 주세요.')}
+  busy=false;$('#rlSend').disabled=false}
+$('#rlSend').addEventListener('click',send);
+$('#rlBody').addEventListener('input',e=>{$('#rlCnt').textContent=e.target.value.length+' / 500'});
+$('#rlAll').addEventListener('change',draw);
+$('#rlMe').addEventListener('change',e=>{try{localStorage.setItem('bestian-my-mentor',e.target.value)}catch(_){}draw()});
+$('#rlOut').addEventListener('toggle',e=>{const id=+e.target.dataset.rl;if(!id)return;if(e.target.open)openIds.add(id);else openIds.delete(id)},true);
+$('#v-relay').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.rlre){reply=D.relay.find(r=>r.id===+d.rlre);drawTo();$('#rlTo').value='reply|';msg('');$('#rlForm').scrollIntoView({block:'center'});$('#rlBody').focus();return}
+  if(!d.rlok&&!d.rlx)return;if(d.rlx&&!confirm('이 전달을 거둘까요? 아직 안 본 사람에게는 더 이상 보이지 않아요.'))return;b.disabled=true;
+  try{await (d.rlok?api.read(+d.rlok):api.cancel(+d.rlx));await load()}catch(err){b.disabled=false;alert('저장하지 못했어요. 다시 눌러 주세요.')}});
+(async()=>{const db=window.claude&&window.claude.use?await window.claude.use('db'):null;if(!db||!R)return;
+  me=window.__mcMe();api=R.staff(window.__mcSupabase,MOCK,me);
+  db.collection('mentors').onSnapshot(sn=>{MT=sn.docs.map(d=>({id:d.id,...d.data()})).filter(m=>m.name).sort(byName);draw()},()=>{});
+  db.collection('students').onSnapshot(sn=>{ST=sn.docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.name);draw()},()=>{});
+  drawTo();load();api.watch(soon);setInterval(load,30000);window.addEventListener('focus',soon)})();
+})();
+</script>
 </body></html>
