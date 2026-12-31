@@ -66,6 +66,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-mentoring.js"></script>
 <script src="bestian-relay.js"></script>
+<script src="bestian-check.js"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
    멘토 센터의 원래 코드는 그대로 두고, 저장 위치만 데스크 서버(bestian_mc_docs 표)로 바뀝니다.
@@ -595,6 +596,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     <a href="#relay">전달 <span id="rlBadge" hidden></span></a>
     <a href="#prereg">사전 신청 명단</a>
     <a href="#sched">스케줄러 검사</a>
+    <a href="#check">플래너·엔제 검사</a>
     <a href="#weekly">주간 관리</a>
     <a href="#live">스터디센터 라이브</a>
     <a href="#history">한국사</a>
@@ -893,6 +895,12 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
       <div class="sk-shbody" id="skShBody"></div>
     </div>
   </div>
+</section>
+
+<!-- ===== 플래너·엔제 검사 ===== -->
+<section class="view" id="v-check" hidden>
+  <div class="sec-title"><h2>플래너·엔제 검사</h2><span>자리를 누르면 완료 · 데스크에서 검사한 것과 함께 모여요</span></div>
+  <div class="panel" id="ckBox"></div>
 </section>
 
 <section class="view" id="v-history" hidden>
@@ -1257,7 +1265,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   function fallback(text,done){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(ta);ok?done():toast('복사가 막혀 있어요. 문구를 길게 눌러 직접 복사하세요')}
 
   /* ---------- routing ---------- */
-  const views=['mentor','relay','prereg','sched','weekly','live','history','korean','vocab','rules'];
+  const views=['mentor','relay','prereg','sched','check','weekly','live','history','korean','vocab','rules'];
   function route(){
     let h=(location.hash||'').replace('#','');if(h==='counsel'){h='mentor'}const later=f=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):setTimeout(f,0);if(h==='scores'){h='history';later(()=>window.hSub&&window.hSub('scores'))}if(h==='mscores'){h='korean';later(()=>window.kSub&&window.kSub('scores'))}const cur=views.includes(h)?h:'mentor';
     views.forEach(v=>{$('#v-'+v).hidden=v!==cur});
@@ -2805,5 +2813,11 @@ $('#v-relay').addEventListener('click',async e=>{const b=e.target.closest('butto
   db.collection('students').onSnapshot(sn=>{ST=sn.docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.name);draw()},()=>{});
   drawTo();load();api.watch(soon);setInterval(load,30000);window.addEventListener('focus',soon)})();
 })();
+</script>
+<script>
+/* ===== 플래너·엔제 검사: 화면과 저장은 bestian-check.js ===== */
+(async()=>{const db=window.claude&&window.claude.use?await window.claude.use('db'):null;if(!db||!window.BCheck)return;
+  const sb=window.__mcSupabase,me=window.__mcMe();
+  BCheck.mount(document.querySelector('#ckBox'),{store:sb?BCheck.supa(sb):BCheck.mock(),where:'mentor',name:()=>me.name||me.email})})();
 </script>
 </body></html>

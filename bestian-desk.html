@@ -127,6 +127,7 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
   <h1><small>BESTIAN STUDY CENTER</small>스터디센터 데스크</h1>
   <span class="clock" id="clock">--:--:--</span>
   <span class="sp"></span>
+  <a class="pill" href="#check" style="text-decoration:none">✅ 플래너·엔제 검사</a>
   <a class="pill" href="bestian-mentor.html#prereg" target="_blank" rel="noopener" style="text-decoration:none">사전 신청 명단 ↗</a>
   <a class="pill" href="bestian-mentor.html" target="_blank" rel="noopener" style="text-decoration:none">멘토 센터 ↗</a>
   <a class="pill" href="https://claude.ai/artifact/8f8EJASpzNJv32X2BbhsRR" target="_blank" rel="noopener" style="text-decoration:none">멘토링 운영 계획 ↗</a>
@@ -180,6 +181,12 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
     </div>
   </section>
 
+  <section class="panel" id="check" style="grid-column:1/-1">
+    <h2>✅ 플래너·엔제 검사</h2>
+    <div id="ckBox"></div>
+    <p class="hint" id="ckLogin">불러오는 중…</p>
+  </section>
+
   <section class="panel meals">
     <h2>🍱 오늘 식사 주문 <span class="n" id="mealN">0</span><a href="bestian-meal-admin.html" target="_blank" rel="noopener" style="margin-left:auto;font-size:13px;font-weight:700">메뉴 올리기·마감 ↗</a></h2>
     <div id="meals" class="mlg"></div>
@@ -204,6 +211,7 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-hansot.js"></script>
 <script src="bestian-leave.js"></script>
+<script src="bestian-check.js"></script>
 <script>
 (function(){
 "use strict";
@@ -501,6 +509,20 @@ setInterval(function(){var n=new Date(now());$('#clock').textContent=pad(n.getHo
     if(left<=60000&&left>0&&!lastWake[r.id]){lastWake[r.id]=1;beep('soon')}});
   if(due&&t-lastAlarm>(over?2000:4000)){lastAlarm=t;beep(over?'over':'due')}},1000);
 setInterval(load,20000);setInterval(loadStu,60000);setInterval(syncClock,300000);
+
+/* ===== 플래너·엔제 검사 (bestian-check.js) =====
+   학생 이름과 기록은 로그인한 선생님만 볼 수 있으므로, 이 컴퓨터의 멘토 센터 로그인을 그대로 쓴다. */
+var csb=null,ckOn=false,ckBusy=false;
+function ckMount(store){ckOn=true;$('#ckLogin').hidden=true;BCheck.mount($('#ckBox'),{store:store,where:'desk',name:meName,now:now})}
+async function ckStart(){if(ckOn||ckBusy)return;if(MOCK){ckMount(BCheck.mock());return}ckBusy=true;
+  try{if(!csb){csb=window.supabase.createClient(DESK_URL,DESK_KEY,{auth:{persistSession:true,storageKey:'bestian-mc-auth'}});csb.auth.onAuthStateChange(function(){setTimeout(ckStart,0)})}
+    var s=(await csb.auth.getSession()).data.session,me=s?await csb.rpc('bestian_me'):null;
+    if(me&&me.error)throw me.error;
+    if(me&&me.data)ckMount(BCheck.supa(csb));
+    else $('#ckLogin').innerHTML='이 컴퓨터에서 <a href="bestian-mentor.html#check" target="_blank" rel="noopener"><b>멘토 센터에 한 번 로그인</b></a>하면 여기에 좌석표가 나와요. 로그인한 뒤 이 화면으로 돌아오세요.'}
+  catch(e){$('#ckLogin').textContent='검사 화면을 불러오지 못했어요. 인터넷을 확인해 주세요. 잠시 뒤 다시 시도해요.'}
+  ckBusy=false}
+window.addEventListener('focus',ckStart);setInterval(ckStart,20000);ckStart();
 
 (async function(){await syncClock();live();load();await loadStu();loadVocab()})();
 })();
