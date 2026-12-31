@@ -93,12 +93,13 @@ details.zero summary{cursor:pointer;color:var(--mute);font-size:13.5px;font-weig
     </div>
   </div>
 </main>
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-hansot.js"></script>
 <script>
 (function(){
 "use strict";
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co',SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url,SUPABASE_KEY=BRANCH.kiosk.key;
 var MOCK=/[?&]mock=1/.test(location.search),db=null;try{if(!MOCK&&window.supabase)db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
 var $=function(s){return document.querySelector(s)},pad=function(n){return n<10?'0'+n:''+n};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -106,7 +107,7 @@ function fmtD(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDat
 function nowHM(){var d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())}
 function won(n){return Number(n).toLocaleString('ko-KR')+'원'}
 var MEALS={lunch:'점심',dinner:'저녁'},DEF_DL=window.BestianMeal.DEF_DL,BM=window.BestianMeal;
-var GATE_H='d8553e3ac2d808918a2ff3be6f092d23550436d4f051d0fccb41dc675a3bd83a';
+var GATE_H=BRANCH.gate;
 function gateOk(){if(location.protocol==='file:')return Promise.resolve(true);
   var k=(location.search.match(/[?&]k=([^&#]+)/)||[])[1]||'';if(!k){try{k=localStorage.getItem('bestian_staff_k')||''}catch(e){}}
   if(!k||!(window.crypto&&crypto.subtle&&window.TextEncoder))return Promise.resolve(false);

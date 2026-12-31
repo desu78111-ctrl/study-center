@@ -6,17 +6,16 @@
 (function(root){
 'use strict';
 var KIND='nje',WHERE={desk:'데스크',mentor:'멘토'},MAX=11,STEPS=[4,5,8,11],BASE=3; /* 1단계 1~4번 … 4단계 1~11번, 정하지 않은 학생은 3단계 기준 */
-var ROOMS=[
- {name:'1열람실',cols:6,rows:[[16,17,18,'',14,15],[19,20,21,'',12,13],[22,23,24,'',11,''],[25,26,27,'',9,10],[28,29,30,'',7,8],[31,32,33,'',5,6],[34,35,36,'',3,4],[37,38,'','문',2,1]]},
- {name:'2열람실',cols:6,rows:[['',52,53,'',50,51],[54,55,56,'',48,49],[57,58,59,'','',47],[60,61,62,'',45,46],[63,64,65,'',43,44],[66,67,68,'',41,42],[69,70,71,'',39,40],[72,73,74,75,'','문']]},
- {name:'3열람실 · 남자',cols:7,rows:[['',82,83,84,85,86,87],['문',76,77,78,79,80,81]]},
- {name:'4열람실 · 여자',cols:7,rows:[[96,95,94,'',93,92,91],[97,98,99,'문',88,89,90]]}];
+/* 자리 배치는 지점 설정(bestian-branch.js)에서 가져온다 */
+var NODE=typeof module!=='undefined'&&module.exports,BR=NODE?require('./bestian-branch.js').LIST.haan:root.BRANCH;
+var ROOMS=(BR?BR.rooms:[]).map(function(r){return {name:r.name+(r.tag?' · '+r.tag:''),cols:r.cols,rows:r.rows.map(function(w){return w.map(function(c){return typeof c==='number'?c:c==='door'?'문':''})})}});
+var SEAT={};ROOMS.forEach(function(r){r.rows.forEach(function(w){w.forEach(function(c){if(typeof c==='number')SEAT[c]=true})})});
 function pad(n){return ('0'+n).slice(-2)}
 /* 독서실 하루는 새벽 1시 10분에 바뀐다 */
 function bizDay(ms){var d=new Date(ms-70*60000);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function docId(date,sid){return date+'_'+KIND+'_'+sid}
 /* 자리 번호 → 학생. 자리가 없거나 겹친 학생은 rest */
-function seating(students){var by={},rest=[];students.forEach(function(s){var n=Math.round(Number(s.seat));if(n>=1&&n<=99&&!by[n])by[n]=s;else rest.push(s)});
+function seating(students){var by={},rest=[];students.forEach(function(s){var n=Math.round(Number(s.seat));if(SEAT[n]&&!by[n])by[n]=s;else rest.push(s)});
   rest.sort(function(a,b){return a.name.localeCompare(b.name,'ko')});return {by:by,rest:rest}}
 function step(s){var n=Number(s&&s.njeStep);return n>=1&&n<=STEPS.length&&n%1===0?n:0}
 function need(s){return STEPS[(step(s)||BASE)-1]}

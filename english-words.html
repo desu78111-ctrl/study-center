@@ -171,6 +171,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 16px}
 <div class="bar" id="studyBar" hidden><div class="wrap"><span class="hint" id="studyBarNote">다 외웠으면 시험을 시작하세요</span><button type="button" class="btn" id="startTest">시험 시작</button></div></div>
 <div class="bar" id="testBar" hidden><div class="wrap"><span><span id="progress"></span><b id="timer" hidden></b></span><button type="button" class="btn" id="submit">제출하기</button></div></div>
 <footer>워드마스터·능률보카·해커스 등 시중 단어장은 센터 학생만 쓰고 링크를 외부에 공유하지 마세요.</footer>
+<script src="bestian-branch.js?v=20261231f"></script>
 <script>/* 베스티안 영단어 핵심 로직 — 화면 없이 동작 (브라우저: window.VocabCore, Node: module.exports) */
 (function (root, factory) {
   const api = factory();
@@ -851,8 +852,8 @@ window.__vocabStart = function () {
    시험 결과는 서버로 보내 데스크·멘토 센터에서 바로 봅니다. ?mock=1 은 서버 없이 화면만 확인하는 연습 모드. */
 (function(){
 'use strict';
-var ATT={url:'https://qtpftloyumtffvgurvqv.supabase.co',key:'sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O'};
-var DESK={url:'https://eftroiiexkpnladkiypu.supabase.co',key:'sb_publishable_XEif-nOPOZRLjPK8KQRLJg_p-KJN9n8'};
+var ATT={url:BRANCH.kiosk.url,key:BRANCH.kiosk.key};
+var DESK={url:BRANCH.desk.url,key:BRANCH.desk.key};
 var MOCK=/[?&]mock=1/.test(location.search);
 var att=null,desk=null;
 try{if(!MOCK&&window.supabase){att=window.supabase.createClient(ATT.url,ATT.key,{auth:{persistSession:false,storageKey:'bv-att'}});desk=window.supabase.createClient(DESK.url,DESK.key,{auth:{persistSession:false,storageKey:'bv-desk'}})}}catch(e){}

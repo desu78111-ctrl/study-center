@@ -5,6 +5,8 @@
 var WEEKDAY=[['09:00','10:30','1교시'],['10:40','12:00','2교시'],['13:00','14:20','3교시'],['14:30','15:50','4교시'],
   ['16:00','17:30','5교시'],['18:30','19:50','6교시'],['20:00','21:20','7교시'],['21:30','22:50','8교시']];
 var SATURDAY=[['09:00','12:00','모의고사'],['13:00','15:00','오답 정리']];
+/* 지점 설정(bestian-branch.js)에 다른 시간표가 있으면 그것을 쓴다 */
+var BR=root&&root.BRANCH||{};WEEKDAY=BR.weekday||WEEKDAY;SATURDAY=BR.saturday||SATURDAY;
 var AUTO='쉬는 시간 자동 취소';
 function min(t){var p=t.split(':');return +p[0]*60+ +p[1]}
 function plan(d){var w=d.getDay();return w===0?[]:w===6?SATURDAY:WEEKDAY}

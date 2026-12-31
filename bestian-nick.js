@@ -4,8 +4,9 @@
          <script src="bestian-nick.js"></script>   */
 (function(){
 "use strict";
-var DESK_URL='https://eftroiiexkpnladkiypu.supabase.co';
-var DESK_KEY='sb_publishable_XEif-nOPOZRLjPK8KQRLJg_p-KJN9n8';   // bestian-student.html 데스크 서버 값과 동일
+var DESK=(window.BRANCH||{}).desk||{};   // 지점 설정은 bestian-branch.js (이 파일보다 먼저 불러올 것)
+var DESK_URL=DESK.url;
+var DESK_KEY=DESK.key;
 var MOCK=/[?&]mock=1/.test(location.search);
 var client=null;
 try{if(!MOCK&&window.supabase&&DESK_URL&&DESK_KEY)client=window.supabase.createClient(DESK_URL,DESK_KEY,{auth:{persistSession:false,storageKey:'bnick'}})}catch(e){client=null}

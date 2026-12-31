@@ -13,8 +13,9 @@
 <link rel="apple-touch-icon" href="icon-live-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="bestian-nick.js"></script>
+<script src="bestian-nick.js?v=20261231f"></script>
 <style>
 /* 센터 TV·모니터용 방영 화면: 4개 열람실을 한 화면에, 출결 시스템 데이터로 캐릭터가 실시간으로 드나듦 */
 :root{
@@ -229,17 +230,12 @@ footer{color:var(--mute)}
 (function(){
 "use strict";
 /* ── 설정: studycenter.html 과 같은 Supabase 프로젝트 ── */
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co';
-var SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';   /* studycenter.html 과 같은 공개(publishable) 키 */
+var SUPABASE_URL=BRANCH.kiosk.url;
+var SUPABASE_KEY=BRANCH.kiosk.key;   /* studycenter.html 과 같은 공개(publishable) 키 */
 var MASK=/[?&]mask=1/.test(location.search);   /* ?mask=1 이면 이름 가운데 글자를 ○로 가림 */
 
 var $=function(s){return document.querySelector(s)};
-var ROOMS=[
- {id:1,name:'1열람실',cols:6,rows:[[16,17,18,0,14,15],[19,20,21,0,12,13],[22,23,24,0,11,'x'],[25,26,27,0,9,10],[28,29,30,0,7,8],[31,32,33,0,5,6],[34,35,36,0,3,4],[37,38,'x','출입구',2,1]]},
- {id:2,name:'2열람실',cols:6,rows:[[0,52,53,0,50,51],[54,55,56,0,48,49],[57,58,59,0,0,47],[60,61,62,0,45,46],[63,64,65,0,43,44],[66,67,68,0,41,42],[69,70,71,0,39,40],[72,73,74,75,0,'출입구']]},
- {id:3,name:'3열람실',tag:'남자',cols:7,rows:[[0,82,83,84,85,86,87],['문',76,77,78,79,80,81]]},
- {id:4,name:'4열람실',tag:'여자',cols:7,rows:[[96,95,94,0,93,92,91],[97,98,99,'문',88,89,90]]}
-];
+var ROOMS=BRANCH.rooms.map(function(r,i){return {id:i+1,name:r.name,tag:r.tag,cols:r.cols,rows:r.rows.map(function(w){return w.map(function(c){return c==='gap'||c==='blank'?0:c==='door'?r.door||'출입구':c})})}});
 function roomOf(n){for(var i=0;i<ROOMS.length;i++){for(var r=0;r<ROOMS[i].rows.length;r++){if(ROOMS[i].rows[r].indexOf(n)>-1)return ROOMS[i]}}return null}
 
 /* 캐릭터 */

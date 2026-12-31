@@ -143,15 +143,16 @@ body.tv{background:var(--navy);color:#fff;overflow:hidden;font-size:1.4vw}
 <main id="main"></main>
 <div id="tvRoot" class="hide"></div>
 
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="bestian-nick.js"></script>
+<script src="bestian-nick.js?v=20261231f"></script>
 <script>
 (function(){
 "use strict";
 
 /* ========= 설정 ========= */
 // 출결 서버(키오스크) — 다른 스터디센터 화면과 같은 값
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co',SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url,SUPABASE_KEY=BRANCH.kiosk.key;
 // 닉네임·보상 저장소 = 데스크 서버. 값은 bestian-nick.js 에서 가져옴 (학생 센터와 같은 닉네임 사용)
 var LEAGUE_URL=(window.BestianNick&&BestianNick.url)||'',LEAGUE_KEY=(window.BestianNick&&BestianNick.key)||'';
 
@@ -350,7 +351,7 @@ function mock(){
   REWARDS=[]}
 
 /* ========= 직원 잠금 (다른 직원 화면과 같은 키) ========= */
-var GATE_H='d8553e3ac2d808918a2ff3be6f092d23550436d4f051d0fccb41dc675a3bd83a';
+var GATE_H=BRANCH.gate;
 function gateOk(){if(location.protocol==='file:'||MOCK)return Promise.resolve(true);
   var k=(location.search.match(/[?&]k=([^&#]+)/)||[])[1]||'';if(!k){try{k=localStorage.getItem('bestian_staff_k')||''}catch(e){}}
   if(!k||!(window.crypto&&crypto.subtle&&window.TextEncoder))return Promise.resolve(false);
@@ -542,7 +543,7 @@ function meRender(){
    '<div class="panel"><h2>이번 주 기록 <span class="hint" style="font-weight:500">지난주 같은 기간보다 '+gTxt+'</span></h2><div class="week-bars">'+bars+'</div></div>'+
    '<div class="panel"><h2>배지</h2><div class="badges">'+BADGES.map(function(b){return '<div class="bd'+(s.badges[b.k]?'':' off')+'"><div class="ic">'+b.ic+'</div><b>'+b.n+'</b><small>'+b.d+'</small></div>'}).join('')+'</div></div>'+
    (s.missing.length?'<div class="panel" style="border-color:var(--red)"><b class="warn">퇴실 누락 '+s.missing.length+'일</b><div class="hint">퇴실을 안 찍은 날('+s.missing.slice(-5).map(function(d){return d.slice(5)}).join(', ')+')은 0분으로 계산돼요. 데스크에서 고쳐 받으면 다시 들어가요.</div></div>':'');
-  if($('#out'))$('#out').onclick=function(){if(ME.fromCenter){location.href='bestian-student.html';return}LSs('bl_me',null);ME=null;meLogin()};
+  if($('#out'))$('#out').onclick=function(){if(ME.fromCenter){location.href=BRANCH.link('bestian-student.html');return}LSs('bl_me',null);ME=null;meLogin()};
   $('#nickBtn').onclick=function(){if(!ldb&&!MOCK){$('#nickMsg').textContent='닉네임 변경은 아직 준비 중이에요. 데스크에 말해 주세요.';return}var b=$('#nickBox');b.classList.toggle('hide');if(!b.classList.contains('hide'))$('#nick').focus()};
   $('#nickSave').onclick=async function(){var v=$('#nick').value.trim(),msg=$('#nickMsg');var err=nickCheck(v,s.id);if(err){msg.textContent=err;msg.style.color='var(--red)';return}
     if(MOCK){NICK[s.id]={nickname:v};meRender();return}

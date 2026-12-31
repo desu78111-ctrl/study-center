@@ -208,21 +208,22 @@ details summary{cursor:pointer;font-weight:900;color:var(--blued)}
 <div id="zoom"><img alt=""></div>
 <div class="toast" id="toast"></div>
 
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-hansot.js"></script>
-<script src="bestian-leave.js"></script>
-<script src="bestian-check.js?v=20261231d"></script>
+<script src="bestian-leave.js?v=20261231f"></script>
+<script src="bestian-check.js?v=20261231f"></script>
 <script src="bestian-update.js"></script>
 <script>
 (function(){
 "use strict";
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co';
-var SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url;
+var SUPABASE_KEY=BRANCH.kiosk.key;
 var MOCK=/[?&]mock=1/.test(location.search),FAST=/[?&]fast=1/.test(location.search);
 var WAKE_MS=(FAST?20:600)*1000,WAKE_MAX=3;
 /* 학생·출결·좌석은 원래 서버(db), 데스크 기록은 데스크 전용 서버(ddb) */
-var DESK_URL='https://eftroiiexkpnladkiypu.supabase.co';
-var DESK_KEY='sb_publishable_XEif-nOPOZRLjPK8KQRLJg_p-KJN9n8';
+var DESK_URL=BRANCH.desk.url;
+var DESK_KEY=BRANCH.desk.key;
 var db=null,ddb=null;try{if(!MOCK&&window.supabase){db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,storageKey:'bdesk-desk'}});ddb=window.supabase.createClient(DESK_URL,DESK_KEY,{auth:{persistSession:false,storageKey:'bdesk-desk-d'}})}}catch(e){db=null;ddb=null}
 
 var $=function(s){return document.querySelector(s)};
@@ -231,7 +232,7 @@ var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){re
 var LSg=function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},LSs=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 function fmtD(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function bizToday(){var d=new Date(now());if(d.getHours()<1||(d.getHours()===1&&d.getMinutes()<10))d.setDate(d.getDate()-1);return fmtD(d)}
-function roomOf(n){n=+n;if(!n)return '';return n<=38?'1열람실':n<=75?'2열람실':n<=87?'3열람실':n<=99?'4열람실':''}
+function roomOf(n){var r=BRANCH.roomOf(n);return r?r.name:''}
 function seatTxt(n){return n?roomOf(n)+' '+n+'번':'자리 미배정'}
 function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function mmss(ms){var neg=ms<0;ms=Math.abs(ms);var s=Math.floor(ms/1000);return (neg?'+':'')+pad(Math.floor(s/60))+':'+pad(s%60)}
@@ -315,7 +316,7 @@ function renderWakes(){var w=activeWakes(),n=now();$('#wakeN').textContent=w.len
   $('#alarm').classList.toggle('on',over.length>0);
   $('#alarmList').innerHTML=over.map(function(r){return '<div>'+esc(seatTxt(r.seat_no))+' '+esc(r.student_name)+' <button class="btn" data-woke="'+r.id+'">깨웠음</button></div>'}).join('');
   var due=w.filter(function(r){return new Date(r.wake_until).getTime()-n<=0});
-  document.title=due.length?'⏰ 깨우기 '+due.length+'명 · 베스티안 데스크':(REQ.some(function(r){return r.status==='new'&&r.kind!=='wake'})?'● 새 요청 · 베스티안 데스크':'베스티안 데스크')}
+  document.title=(BRANCH.main?'':'['+BRANCH.name+'] ')+(due.length?'⏰ 깨우기 '+due.length+'명 · 베스티안 데스크':(REQ.some(function(r){return r.status==='new'&&r.kind!=='wake'})?'● 새 요청 · 베스티안 데스크':'베스티안 데스크'))}
 
 /* ===== 나가기 허락 ===== */
 var LVST={wait:'허락 기다림',out:'나가 있음',late:'시간 지남',back:'돌아옴',deny:'거절',cancel:'취소'},LVKEY='',LVAUTO={},lastLate=0;

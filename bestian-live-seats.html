@@ -78,12 +78,13 @@ body{background:#eaf4ec}
   </div>
   <p class="hint" style="text-align:center">좌석도에는 이름이 없고 순위에는 닉네임만 보여요 · 키오스크 입실·외출·하원이 바로 반영돼요 · <a href="bestian-student.html" style="color:var(--blue);font-weight:700">내 스케줄러로</a></p>
 </main>
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="bestian-nick.js"></script>
+<script src="bestian-nick.js?v=20261231f"></script>
 <script>
 (function(){
 "use strict";
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co',SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url,SUPABASE_KEY=BRANCH.kiosk.key;
 var MOCK=/[?&]mock=1/.test(location.search),db=null;try{if(!MOCK&&window.supabase)db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
 var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))},pad=function(n){return n<10?'0'+n:''+n};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -95,11 +96,7 @@ function outs(r){var o=[];[['out_1_start','out_1_end'],['out_2_start','out_2_end
 function statusOf(r){if(!r||!r.check_in_time)return 'none';if(r.check_out_time)return 'done';return outs(r).some(function(o){return o.e==null})?'out':'in'}
 function minutesOf(r){if(!r||!r.check_in_time)return 0;var ci=tMin(r.check_in_time),end=r.check_out_time?tMin(r.check_out_time):nowMin();var m=end-ci;outs(r).forEach(function(o){if(o.s==null)return;var e=o.e==null?nowMin():o.e;m-=Math.max(0,Math.min(e,end)-o.s)});m-=Number(r.extra_out_minutes)||0;return Math.max(0,m)}
 function fmtM(m){m=Math.max(0,Math.round(m));return m>=60?Math.floor(m/60)+'시간 '+pad(m%60)+'분':m+'분'}
-var ROOMS=[
- {name:"1열람실",cols:6,rows:[[16,17,18,"gap",14,15],[19,20,21,"gap",12,13],[22,23,24,"gap",11,"x"],[25,26,27,"gap",9,10],[28,29,30,"gap",7,8],[31,32,33,"gap",5,6],[34,35,36,"gap",3,4],[37,38,"x","door",2,1]]},
- {name:"2열람실",cols:6,rows:[["blank",52,53,"gap",50,51],[54,55,56,"gap",48,49],[57,58,59,"gap","blank",47],[60,61,62,"gap",45,46],[63,64,65,"gap",43,44],[66,67,68,"gap",41,42],[69,70,71,"gap",39,40],[72,73,74,75,"blank","door"]]},
- {name:"3열람실",tag:"남자",cols:7,rows:[["blank",82,83,84,85,86,87],["door",76,77,78,79,80,81]]},
- {name:"4열람실",tag:"여자",cols:7,rows:[[96,95,94,"gap",93,92,91],[97,98,99,"door",88,89,90]]}];
+var ROOMS=BRANCH.rooms;
 var SEL='all',ATT=[],SEATS=[],chan=null,ME=null;try{ME=JSON.parse(localStorage.getItem('bs_student')||'null')}catch(e){}
 function tabs(){$('#tabs').innerHTML='<button class="'+(SEL==='all'?'on':'')+'" data-t="all">전체</button>'+ROOMS.map(function(r,i){return '<button class="'+(SEL===i?'on':'')+'" data-t="'+i+'">'+r.name+'</button>'}).join('')}
 $('#tabs').addEventListener('click',function(e){var b=e.target.closest('[data-t]');if(!b)return;SEL=b.dataset.t==='all'?'all':+b.dataset.t;tabs();render()});

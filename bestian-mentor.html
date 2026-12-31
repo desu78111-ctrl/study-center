@@ -67,10 +67,11 @@
     <div id="mcCodeBox" style="display:grid;gap:6px"></div>
   </div>
 </div>
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-mentoring.js"></script>
 <script src="bestian-relay.js"></script>
-<script src="bestian-check.js?v=20261231d"></script>
+<script src="bestian-check.js?v=20261231f"></script>
 <script src="bestian-update.js"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
@@ -78,8 +79,8 @@
    ?mock=1 을 붙이면 이 브라우저 안에서만 도는 연습 모드(서버에 아무것도 쓰지 않음). */
 (function(){
 'use strict';
-var URL_='https://eftroiiexkpnladkiypu.supabase.co';
-var KEY_='sb_publishable_XEif-nOPOZRLjPK8KQRLJg_p-KJN9n8';
+var URL_=BRANCH.desk.url;
+var KEY_=BRANCH.desk.key;
 var MOCK=/[?&]mock=1/.test(location.search);
 var sb=null;try{if(!MOCK&&window.supabase)sb=window.supabase.createClient(URL_,KEY_,{auth:{persistSession:true,storageKey:'bestian-mc-auth'}})}catch(e){sb=null}
 window.__mcSupabase=sb;
@@ -1526,7 +1527,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     items.push({k:'한국사',ok:r.hist?1:0,v:(r.hist?'완료':'미완료')+(r.histS?' · '+r.histS:'')});
     return {att,items}}
   function reportText(s,r){const {att,items}=summary(s,r);
-    return `[베스티안 스터디센터 주간 학습 리포트]\n${s.name} 학생 · ${weekLabel(wkKey)}\n${s.mentorId?'담당 멘토: '+mentorName(s.mentorId)+'\n':''}\n■ 출결: 출석 ${att.출}일 · 지각 ${att.지}일 · 결석 ${att.결}일${att.외?' · 외출 '+att.외+'일':''}\n`+(r.hours!=null?`■ 공부시간: ${r.hours}시간 (목표 ${goalOf(s).hours}시간${goalOf(s).days<6?' · 첫 주 '+goalOf(s).days+'일 기준':''}, ${Math.round(r.hours/goalOf(s).hours*100)}%)\n`:'')+items.map(i=>`■ ${i.k}: ${i.v}`).join('\n')+(r.cmt?`\n\n멘토 한마디\n${r.cmt}`:'')+`\n\n다음 주도 끝까지 관리하겠습니다.\n베스티안 스터디센터 02-6959-9498`}
+    return `[베스티안 스터디센터 주간 학습 리포트]\n${s.name} 학생 · ${weekLabel(wkKey)}\n${s.mentorId?'담당 멘토: '+mentorName(s.mentorId)+'\n':''}\n■ 출결: 출석 ${att.출}일 · 지각 ${att.지}일 · 결석 ${att.결}일${att.외?' · 외출 '+att.외+'일':''}\n`+(r.hours!=null?`■ 공부시간: ${r.hours}시간 (목표 ${goalOf(s).hours}시간${goalOf(s).days<6?' · 첫 주 '+goalOf(s).days+'일 기준':''}, ${Math.round(r.hours/goalOf(s).hours*100)}%)\n`:'')+items.map(i=>`■ ${i.k}: ${i.v}`).join('\n')+(r.cmt?`\n\n멘토 한마디\n${r.cmt}`:'')+`\n\n다음 주도 끝까지 관리하겠습니다.\n베스티안 스터디센터 ${BRANCH.phone}`}
   let logoImg=null;function loadLogo(){return new Promise(res=>{if(logoImg)return res(logoImg);const im=new Image();im.onload=()=>{logoImg=im;res(im)};im.onerror=()=>res(null);im.src=LOGO_SRC})}
   function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
   function wrap(ctx,text,maxW){const out=[];String(text||'').split('\n').forEach(par=>{let line='';for(const ch of par){const t=line+ch;if(ctx.measureText(t).width>maxW&&line){out.push(line);line=ch}else line=t}out.push(line)});return out}
@@ -1585,7 +1586,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
       ctx.fillStyle=BLUED;ctx.font=F(700,21);ctx.fillText('멘토 한마디',P+20,y+29);ctx.fillStyle=INK;ctx.font=F(400,25);cmtLines.forEach((l,i)=>ctx.fillText(l,P+24,y+42+36+i*38));y+=bh}
     /* footer */
     y=H-64;ctx.strokeStyle=LINE;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(P,y-26);ctx.lineTo(W-P,y-26);ctx.stroke();
-    ctx.fillStyle=GRAY;ctx.font=F(400,19);ctx.fillText('베스티안 스터디센터 · 02-6959-9498 · 경기도 광명시 하안로 288번길 15, 조일프라자 702-1',P,y+6);
+    ctx.fillStyle=GRAY;ctx.font=F(400,19);ctx.fillText(BRANCH.contact,P,y+6);
     const now=new Date();ctx.textAlign='right';ctx.fillText(`발행 ${now.getMonth()+1}/${now.getDate()}`,W-P,y+6);ctx.textAlign='left';
     return c}
   let rpCanvas=null,rpDrawing=false,rpAgain=false;
@@ -1918,7 +1919,7 @@ ${f.role==='멘토'?'7. 멘토는 대학생 선배입니다. 입시 결과나 �
       if(D){D.textAlign='right';D.fillStyle=CI.NAVY;D.font=ciFont(700,25);D.fillText(ciFit(D,sig,IW),W-P,y+34);D.textAlign='left'}y+=56}
     y+=14;
     if(D){D.strokeStyle=CI.LINE;D.lineWidth=1.5;D.beginPath();D.moveTo(P,y);D.lineTo(W-P,y);D.stroke();
-      D.fillStyle=CI.GRAY;D.font=ciFont(400,19);D.fillText('베스티안 스터디센터 · 02-6959-9498 · 경기도 광명시 하안로 288번길 15, 조일프라자 702-1',P,y+40);
+      D.fillStyle=CI.GRAY;D.font=ciFont(400,19);D.fillText(BRANCH.contact,P,y+40);
       const now=new Date();D.textAlign='right';D.fillText(`발행 ${now.getMonth()+1}/${now.getDate()}`,W-P,y+40);D.textAlign='left'}
     return y+72}
   async function ciDraw(rec){
@@ -2064,11 +2065,7 @@ const dlab=ds=>{const d=new Date(ds+'T00:00:00');return (d.getMonth()+1)+'/'+d.g
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const G=['A','B','C','D'],GD={A:'계획 잘 세움 · 실행 완벽',B:'계획 잘 세움 · 실행 80% 이하',C:'계획 엉망 · 실행 80% 이하',D:'계획 엉망 · 실행 50% 이하'},RT={'1':'11:00','2':'21:00'};
 /* 열람실 배치: 좌석도 화면(bestian-live-seats)과 같은 모양 */
-const ROOMS=[
- {name:"1열람실",cols:6,rows:[[16,17,18,"gap",14,15],[19,20,21,"gap",12,13],[22,23,24,"gap",11,"x"],[25,26,27,"gap",9,10],[28,29,30,"gap",7,8],[31,32,33,"gap",5,6],[34,35,36,"gap",3,4],[37,38,"x","door",2,1]]},
- {name:"2열람실",cols:6,rows:[["blank",52,53,"gap",50,51],[54,55,56,"gap",48,49],[57,58,59,"gap","blank",47],[60,61,62,"gap",45,46],[63,64,65,"gap",43,44],[66,67,68,"gap",41,42],[69,70,71,"gap",39,40],[72,73,74,75,"blank","door"]]},
- {name:"3열람실",tag:"남자",cols:7,rows:[["blank",82,83,84,85,86,87],["door",76,77,78,79,80,81]]},
- {name:"4열람실",tag:"여자",cols:7,rows:[[96,95,94,"gap",93,92,91],[97,98,99,"door",88,89,90]]}];
+const ROOMS=BRANCH.rooms;
 const ROOM_OF={};ROOMS.forEach((r,i)=>r.rows.forEach(row=>row.forEach(c=>{if(typeof c==='number')ROOM_OF[c]=i})));
 let db=null,live=false,MT=[],ST=[],WK={},unsub=null,gotData=false,gotStu=false;
 let DATE=iso(new Date()),WEEK=monday(DATE),ROUND=new Date().getHours()>=16?'2':'1',MF=LS.get('bestian-sk-mentor','all'),Q='',SHOWWK=false;
@@ -2121,7 +2118,7 @@ function hallHtml(i,by){const room=ROOMS[i],c={A:0,B:0,C:0,D:0,n:0};
 
 function renderMap(){
   const by={},dup=[];ST.forEach(s=>{const n=seatOf(s);if(!n)return;if(by[n])dup.push(s);else by[n]=s});
-  $('#skRooms').innerHTML=['all',0,1,2,3].map(k=>`<button type="button" data-room="${k}" aria-pressed="${ROOM===k}">${k==='all'?'전체':ROOMS[k].name}</button>`).join('');
+  $('#skRooms').innerHTML=['all',...ROOMS.keys()].map(k=>`<button type="button" data-room="${k}" aria-pressed="${ROOM===k}">${k==='all'?'전체':ROOMS[k].name}</button>`).join('');
   const mv=MOVE?ST.find(s=>s.id===MOVE):null;if(MOVE&&!mv)MOVE=null;
   $('#skMove').hidden=!mv;if(mv)$('#skMoveTxt').textContent=`${mv.name} 학생이 앉을 빈자리를 누르세요`;
   $('#skMapView').classList.toggle('sk-moving',!!mv);

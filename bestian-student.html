@@ -256,16 +256,17 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
 </main>
 <p class="appfoot" id="appFoot" hidden><button type="button" id="appInstallShow">📲 홈 화면에 앱으로 추가하는 방법</button></p>
 
+<script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="bestian-nick.js"></script>
+<script src="bestian-nick.js?v=20261231f"></script>
 <script src="bestian-hansot.js"></script>
-<script src="bestian-leave.js"></script>
+<script src="bestian-leave.js?v=20261231f"></script>
 <script>
 (function(){
 "use strict";
 /* ===== 설정: studycenter.html과 같은 Supabase 프로젝트 ===== */
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co';
-var SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url;
+var SUPABASE_KEY=BRANCH.kiosk.key;
 var MOCK=/[?&]mock=1/.test(location.search);
 var db=null;try{if(!MOCK&&window.supabase)db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){db=null}
 
@@ -471,13 +472,13 @@ boot();
 <script>
 (function(){
 "use strict";
-var SUPABASE_URL='https://qtpftloyumtffvgurvqv.supabase.co';
-var SUPABASE_KEY='sb_publishable_XGP9n-2fuBQFuJlAA5MJ8w_R8JYIi9O';
+var SUPABASE_URL=BRANCH.kiosk.url;
+var SUPABASE_KEY=BRANCH.kiosk.key;
 var MOCK=/[?&]mock=1/.test(location.search),FAST=/[?&]fast=1/.test(location.search);
 var WAKE_MS=(FAST?20:600)*1000,WAKE_MAX=3;
 /* 학생·출결·좌석은 원래 서버(db), 데스크 기록은 데스크 전용 서버(ddb) */
-var DESK_URL='https://eftroiiexkpnladkiypu.supabase.co';
-var DESK_KEY='sb_publishable_XEif-nOPOZRLjPK8KQRLJg_p-KJN9n8';
+var DESK_URL=BRANCH.desk.url;
+var DESK_KEY=BRANCH.desk.key;
 var db=null,ddb=null;try{if(!MOCK&&window.supabase){db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,storageKey:'bdesk-stu'}});ddb=window.supabase.createClient(DESK_URL,DESK_KEY,{auth:{persistSession:false,storageKey:'bdesk-stu-d'}})}}catch(e){db=null;ddb=null}
 
 var $=function(s){return document.querySelector(s)};
