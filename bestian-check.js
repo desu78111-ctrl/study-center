@@ -1,9 +1,10 @@
-/* 플래너·엔제 검사: 데스크와 멘토 센터가 같은 좌석도에서 함께 검사하고, 기록은 한곳에 모입니다.
-   학생·자리는 students, 검사 기록은 checks/{날짜}_{종류}_{학생} (멘토 센터 저장소 bestian_mc_docs, 로그인한 선생님만).
+/* 엔제 검사: 데스크와 멘토 센터가 같은 좌석도에서 함께 검사하고, 기록은 한곳에 모입니다.
+   학생을 누르면 1~11번 체크 창이 뜨고, 1~8번을 다 체크하면 [완료] 버튼이 나옵니다. 9~11번은 푼 학생만 체크합니다.
+   학생·자리는 students, 검사 기록은 checks/{날짜}_nje_{학생} (멘토 센터 저장소 bestian_mc_docs, 로그인한 선생님만).
    시험: node --test tests/check.test.js */
 (function(root){
 'use strict';
-var KIND={planner:'플래너',nje:'엔제'},WHERE={desk:'데스크',mentor:'멘토'};
+var KIND='nje',WHERE={desk:'데스크',mentor:'멘토'},NEED=8,MAX=11;
 var ROOMS=[
  {name:'1열람실',cols:6,rows:[[16,17,18,'',14,15],[19,20,21,'',12,13],[22,23,24,'',11,''],[25,26,27,'',9,10],[28,29,30,'',7,8],[31,32,33,'',5,6],[34,35,36,'',3,4],[37,38,'','문',2,1]]},
  {name:'2열람실',cols:6,rows:[['',52,53,'',50,51],[54,55,56,'',48,49],[57,58,59,'','',47],[60,61,62,'',45,46],[63,64,65,'',43,44],[66,67,68,'',41,42],[69,70,71,'',39,40],[72,73,74,75,'','문']]},
@@ -12,92 +13,130 @@ var ROOMS=[
 function pad(n){return ('0'+n).slice(-2)}
 /* 독서실 하루는 새벽 1시 10분에 바뀐다 */
 function bizDay(ms){var d=new Date(ms-70*60000);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
-function docId(date,kind,sid){return date+'_'+kind+'_'+sid}
+function docId(date,sid){return date+'_'+KIND+'_'+sid}
 /* 자리 번호 → 학생. 자리가 없거나 겹친 학생은 rest */
 function seating(students){var by={},rest=[];students.forEach(function(s){var n=Math.round(Number(s.seat));if(n>=1&&n<=99&&!by[n])by[n]=s;else rest.push(s)});
   rest.sort(function(a,b){return a.name.localeCompare(b.name,'ko')});return {by:by,rest:rest}}
-/* 한 종류의 취합 */
-function summary(students,checks,kind){var o={total:students.length,done:0,desk:0,mentor:0,member:[0,0],other:[0,0],left:[]},c={};
-  checks.forEach(function(x){if(x.kind===kind&&x.done)c[x.sid]=x});
-  students.forEach(function(s){var x=c[s.id],g=s.member?o.member:o.other;g[1]++;if(x){o.done++;g[0]++;o[x.where==='desk'?'desk':'mentor']++}else o.left.push(s)});
+/* 1~8번을 다 체크했는지 (9~11번은 안 풀어도 된다) */
+function ready(nums){for(var i=1;i<=NEED;i++)if((nums||[]).indexOf(i)<0)return false;return true}
+/* 지금 기록 cur에 바꿀 것 ch만 얹는다: {on:[번호], off:[번호], done:true|false}. 두 곳에서 같은 학생을 체크해도 서로 지우지 않는다.
+   완료한 뒤 1~8번을 하나라도 풀면 완료가 풀리고, 완료 전에는 완료 표시를 받지 않는다 */
+function apply(cur,who,ch){var on=ch.on||[],off=ch.off||[],old=cur||{},nums=(old.nums||[]).filter(function(n){return off.indexOf(n)<0});
+  on.forEach(function(n){if(n>=1&&n<=MAX&&nums.indexOf(n)<0)nums.push(n)});nums.sort(function(a,b){return a-b});
+  var done=!!old.done;if(ch.done===false||off.some(function(n){return n<=NEED}))done=false;
+  if(ch.done===true&&!done){if(!ready(nums))throw new Error('NEED');done=true}
+  var r=Object.assign({},old,{date:who.date,kind:KIND,sid:who.sid,name:who.name,seat:who.seat,nums:nums,done:done});
+  if(!old.at||done!==!!old.done||!done){r.where=who.where;r.by=who.by;r.at=who.at}return r}
+/* 취합: done 완료, half 체크 중, left 완료 안 한 학생 */
+function summary(students,checks){var o={total:students.length,done:0,half:0,desk:0,mentor:0,member:[0,0],other:[0,0],left:[]},c={};
+  checks.forEach(function(x){if(x.kind===KIND)c[x.sid]=x});
+  students.forEach(function(s){var x=c[s.id],g=s.member?o.member:o.other;g[1]++;if(x&&x.done){o.done++;g[0]++;o[x.where==='desk'?'desk':'mentor']++}else{if(x&&(x.nums||[]).length)o.half++;o.left.push(s)}});
   o.left.sort(function(a,b){return (Number(a.seat)||999)-(Number(b.seat)||999)||a.name.localeCompare(b.name,'ko')});return o}
-/* a번부터 b번까지에서 아직 검사 안 한 학생 */
-function range(students,checks,kind,a,b){a=Number(a);b=Number(b);if(!(a>=1&&b>=1&&a<=99&&b<=99))return null;var lo=Math.min(a,b),hi=Math.max(a,b);
-  return summary(students,checks,kind).left.filter(function(s){var n=Number(s.seat);return n>=lo&&n<=hi})}
 
 /* ---------- 저장소 ---------- */
 var COL='checks';
-function supa(sb){return {
-  students:async function(){var r=await sb.from('bestian_mc_docs').select('id,data').eq('col','students');if(r.error)throw r.error;return r.data.map(function(x){return Object.assign({},x.data,{id:x.id})}).filter(function(s){return s.name})},
-  checks:async function(date){var r=await sb.from('bestian_mc_docs').select('data').eq('col',COL).eq('data->>date',date);if(r.error)throw r.error;return r.data.map(function(x){return x.data})},
-  /* 두 곳에서 같은 학생을 동시에 눌러도 먼저 누른 기록이 남는다 */
-  mark:async function(rec){var id=docId(rec.date,rec.kind,rec.sid),t=function(){return sb.from('bestian_mc_docs')};
-    var r=await t().insert({col:COL,id:id,data:rec});if(!r.error)return;if(r.error.code!=='23505')throw r.error;
-    var u=await t().update({data:rec}).eq('col',COL).eq('id',id).eq('data->>done','false');if(u.error)throw u.error},
-  unmark:async function(rec){var r=await sb.from('bestian_mc_docs').update({data:rec}).eq('col',COL).eq('id',docId(rec.date,rec.kind,rec.sid)).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('NOT_SAVED')},
+function supa(sb){var T=function(){return sb.from('bestian_mc_docs')};
+  var list=async function(col){var r=await T().select('id,data').eq('col',col);if(r.error)throw r.error;return r.data.map(function(x){return Object.assign({},x.data,{id:x.id})}).filter(function(s){return s.name})};
+  return {students:function(){return list('students')},mentors:function(){return list('mentors')},
+  checks:async function(date){var r=await T().select('data').eq('col',COL).eq('data->>date',date);if(r.error)throw r.error;return r.data.map(function(x){return x.data})},
+  /* 읽은 뒤 다른 곳에서 먼저 바꿨으면(updated_at이 다르면) 다시 읽어서 얹는다 */
+  edit:async function(who,ch){var id=docId(who.date,who.sid);
+    for(var i=0;i<6;i++){var g=await T().select('data,updated_at').eq('col',COL).eq('id',id).maybeSingle();if(g.error)throw g.error;
+      var rec=apply(g.data&&g.data.data,who,ch);
+      if(!g.data){var a=await T().insert({col:COL,id:id,data:rec});if(!a.error)return rec;if(a.error.code!=='23505')throw a.error;continue}
+      var u=await T().update({data:rec}).eq('col',COL).eq('id',id).eq('updated_at',g.data.updated_at).select('id');if(u.error)throw u.error;if(u.data.length)return rec}
+    throw new Error('BUSY')},
   watch:function(fn){sb.channel('bestian-check-'+Math.random().toString(36).slice(2)).on('postgres_changes',{event:'*',schema:'public',table:'bestian_mc_docs'},fn).subscribe()}}}
 var MK='bestian_mc_mock';
-function mock(){var get=function(){return JSON.parse(localStorage.getItem(MK)||'{}')},vals=function(o){return Object.keys(o||{}).map(function(k){return Object.assign({},o[k],{id:k})})};
-  var put=function(rec,force){var a=get(),id=docId(rec.date,rec.kind,rec.sid);a[COL]=a[COL]||{};if(!force&&a[COL][id]&&a[COL][id].done)return;a[COL][id]=rec;localStorage.setItem(MK,JSON.stringify(a))};
-  return {students:async function(){return vals(get().students).filter(function(s){return s.name})},checks:async function(d){return vals(get()[COL]).filter(function(x){return x.date===d})},
-    mark:async function(r){put(r)},unmark:async function(r){put(r,true)},watch:function(fn){window.addEventListener('storage',fn)}}}
+function mock(){var get=function(){return JSON.parse(localStorage.getItem(MK)||'{}')},vals=function(o){return Object.keys(o||{}).map(function(k){return Object.assign({},o[k],{id:k})})},named=function(c){return vals(get()[c]).filter(function(s){return s.name})};
+  return {students:async function(){return named('students')},mentors:async function(){return named('mentors')},checks:async function(d){return vals(get()[COL]).filter(function(x){return x.date===d})},
+    edit:async function(who,ch){var a=get(),id=docId(who.date,who.sid);a[COL]=a[COL]||{};a[COL][id]=apply(a[COL][id],who,ch);localStorage.setItem(MK,JSON.stringify(a));return a[COL][id]},
+    watch:function(fn){window.addEventListener('storage',fn)}}}
 
 /* ---------- 화면 ---------- */
-var CSS='.ck{display:grid;gap:12px;font-size:14.5px;min-width:0}.ck [hidden]{display:none!important}.ck button,.ck input{font:inherit}'
-+'.ck-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ck-bar input{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#d8dfe5);background:var(--surface,#fff);color:inherit}.ck-bar input[type=number]{width:72px}'
-+'.ck-kind{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ck-kind button{border:2px solid var(--line,#d8dfe5);border-radius:12px;background:var(--surface,#fff);color:inherit;padding:10px 12px;text-align:left;cursor:pointer;display:grid;gap:2px}'
-+'.ck-kind button[aria-pressed=true]{border-color:#0072b5;box-shadow:inset 0 0 0 1px #0072b5}.ck-kind b{font-size:17px}.ck-kind big{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.ck-kind small{font-size:12.5px;opacity:.8}'
+var CSS='.ck{display:grid;gap:12px;font-size:14.5px;min-width:0}.ck [hidden]{display:none!important}.ck button,.ck input,.ck select{font:inherit}'
++'.ck-bar{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}.ck-bar input,.ck-bar select{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#d8dfe5);background:var(--surface,#fff);color:inherit;width:auto}'
++'.ck-sum{border:2px solid #0072b5;border-radius:12px;padding:10px 14px;display:flex;gap:4px 16px;flex-wrap:wrap;align-items:baseline}.ck-sum b{font-size:17px}.ck-sum big{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.ck-sum small{font-size:13px}'
 +'.ck-leg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px}.ck-leg span{display:inline-flex;gap:5px;align-items:center}.ck-leg i{width:18px;height:18px;border-radius:5px;border:1.5px solid}'
 +'.ck-halls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}.ck-hall{border:1px solid var(--line,#d8dfe5);border-radius:12px;padding:10px;display:grid;gap:8px;min-width:0}.ck-hall h3{margin:0;font-size:15px;display:flex;justify-content:space-between}'
-+'.ck-grid{display:grid;gap:5px}.ck-door{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line,#d8dfe5);border-radius:8px;font-size:12px;opacity:.7}'
++'.ck-grid{display:grid;gap:6px}.ck-door{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line,#d8dfe5);border-radius:8px;font-size:12px;opacity:.7}'
 +'.ck-s{min-width:0;min-height:58px;border-radius:9px;border:1.5px solid;padding:4px 1px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;overflow:hidden;touch-action:manipulation}.ck-s small{font-size:11px;font-weight:700}.ck-s b{font-size:13px;white-space:nowrap;letter-spacing:-.4px}.ck-s em{font-style:normal;font-size:10.5px;font-weight:700;white-space:nowrap}'
 +'.ck .m{background:#e4f1fb;border-color:#0072b5;color:#003f66}.ck .m.on{background:#0072b5;color:#fff}.ck .o{background:#fff3d6;border-color:#b87400;color:#5a3900}.ck .o.on{background:#9a5b00;border-color:#9a5b00;color:#fff}'
-+'.ck-s.e{border:1.5px dashed var(--line,#d8dfe5);color:inherit;opacity:.6;cursor:default}.ck-s:focus-visible,.ck-kind button:focus-visible{outline:3px solid #f2c100;outline-offset:1px}'
-+'.ck-chips{display:flex;gap:6px;flex-wrap:wrap}.ck-chips .ck-s{min-height:0;flex-direction:row;gap:5px;padding:6px 11px}.ck-go{border:0;border-radius:8px;padding:9px 13px;background:#0072b5;color:#fff;font-weight:700;cursor:pointer}.ck-go:disabled{opacity:.5}'
-+'.ck-msg{margin:0;font-size:13.5px;min-height:1.4em}.ck-msg.bad{color:#b02a37;font-weight:700}.ck summary{cursor:pointer;font-weight:700}';
++'.ck-grid .lg b{font-size:11px;letter-spacing:-.8px}'
++'.ck .my{box-shadow:0 0 0 3px #d6006c}.ck-s.my small{white-space:nowrap}'
++'.ck-s.e{border:1.5px dashed var(--line,#d8dfe5);color:inherit;opacity:.6;cursor:default}.ck button:focus-visible{outline:3px solid #f2c100;outline-offset:1px}'
++'.ck-chips{display:flex;gap:8px;flex-wrap:wrap}.ck-chips .ck-s{min-height:0;flex-direction:row;gap:5px;padding:6px 11px}'
++'.ck-msg{margin:0;font-size:13.5px;min-height:1.4em}.ck-msg.bad{color:#b02a37;font-weight:700}.ck summary{cursor:pointer;font-weight:700}'
++'.ck-dlg{border:0;border-radius:16px;padding:0;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface,#fff);color:var(--fg,#1d2328);box-shadow:0 18px 60px rgba(0,0,0,.35)}.ck-dlg::backdrop{background:rgba(15,25,35,.55)}'
++'.ck-in{padding:16px;display:grid;gap:12px}.ck-hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.ck-hd h3{margin:0;font-size:20px}.ck-x{border:0;background:none;color:inherit;font-size:20px!important;width:44px;height:44px;cursor:pointer}'
++'.ck-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.ck-nums button{min-height:58px;border-radius:12px;border:2px solid #0072b5;background:transparent;color:inherit;font-size:20px;font-weight:900;cursor:pointer;touch-action:manipulation}.ck-nums button.x{border-style:dashed}.ck-nums button[aria-pressed=true]{background:#0072b5;color:#fff;border-style:solid}'
++'.ck-row{display:flex;gap:8px;flex-wrap:wrap}.ck-row button{flex:1 1 0;min-height:42px;border-radius:10px;border:1px solid var(--line,#c5ced6);background:transparent;color:inherit;font-weight:700;cursor:pointer;white-space:nowrap}'
++'.ck-ok{border:0;border-radius:12px;min-height:56px;background:#177245;color:#fff;font-size:19px!important;font-weight:900;cursor:pointer}.ck-st{margin:0;text-align:center;font-weight:700}';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
-/* o: {store, where:'desk'|'mentor', name:()=>누가, now:()=>지금(ms)} */
+function seq(a,b){var o=[];for(;a<=b;a++)o.push(a);return o}
+/* o: {store, where:'desk'|'mentor', mentor:로그인한 멘토 id 또는 '', name:()=>누가, now:()=>지금(ms)} */
 function mount(el,o){
   if(!document.getElementById('ck-css')){var st=document.createElement('style');st.id='ck-css';st.textContent=CSS;document.head.appendChild(st)}
-  var now=o.now||Date.now,DATE=bizDay(now()),AUTO=true,K='planner',ST=[],CK=[],loaded=false,seq=0,busy={},timer=0;
-  try{if(KIND[localStorage.getItem('bestian-ck-kind')])K=localStorage.getItem('bestian-ck-kind')}catch(e){}
+  var now=o.now||Date.now,DATE=bizDay(now()),AUTO=true,ST=[],MT=[],CK=[],loaded=false,turn=0,timer=0,OPEN='',queue=Promise.resolve(),wait=0,failed=false,MY=o.mentor||'';
+  if(!MY)try{MY=localStorage.getItem('bestian-ck-mentor')||''}catch(e){}
   el.classList.add('ck');
-  el.innerHTML='<div class="ck-kind" role="group" aria-label="검사 종류"></div><div class="ck-bar"><label>날짜 <input type="date" data-f="date"></label><span>번호로 한꺼번에 <input type="number" min="1" max="99" data-f="a" placeholder="1" aria-label="시작 번호"> 번 ~ <input type="number" min="1" max="99" data-f="b" placeholder="11" aria-label="끝 번호"> 번</span><button type="button" class="ck-go" data-range>완료로 표시</button></div>'
-    +'<div class="ck-leg"><span><i class="m"></i>학원 다니는 학생</span><span><i class="o"></i>스터디센터만 다니는 학생</span><span>진한 색 ✓ = 검사 완료</span></div><p class="ck-msg" role="status">불러오는 중…</p><div class="ck-halls"></div><div data-rest></div><details><summary></summary><div class="ck-chips" data-left style="margin-top:8px"></div></details>';
-  var q=function(s){return el.querySelector(s)},msg=function(t,bad){q('.ck-msg').textContent=t;q('.ck-msg').className='ck-msg'+(bad?' bad':'')};
-  function find(k,sid){return CK.filter(function(c){return c.kind===k&&c.sid===sid&&c.done})[0]}
-  function tile(s,n){var c=find(K,s.id),ok=K==='planner'?'nje':'planner',other=find(ok,s.id);
-    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c?' on':'')+'" data-sid="'+esc(s.id)+'" aria-pressed="'+!!c+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+', '+KIND[K]+' '+(c?'완료':'검사 전')+'">'+(n?'<small>'+n+'</small>':'')+'<b>'+esc(s.name)+'</b><em>'+(c?'✓ '+(WHERE[c.where]||'')+' '+hm(c.at):other?KIND[ok]+' ✓':'&nbsp;')+'</em></button>'}
+  el.innerHTML='<div class="ck-sum"></div><div class="ck-bar"><label>날짜 <input type="date" data-f="date"></label><label data-pick>멘티 표시 <select data-f="mentor"></select></label></div>'
+    +'<div class="ck-leg"><span><i class="m"></i>학원 다니는 학생</span><span><i class="o"></i>스터디센터만 다니는 학생</span><span data-myleg><i class="my" style="border-color:transparent"></i>★ <b data-myname></b></span><span>진한 색 ✓ = 완료</span></div><p class="ck-msg" role="status">불러오는 중…</p><div class="ck-halls"></div><div data-rest></div><details><summary></summary><div class="ck-chips" data-left style="margin-top:8px"></div></details>'
+    +'<dialog class="ck-dlg" aria-labelledby="ck-t"><div class="ck-in"></div></dialog>';
+  var q=function(s){return el.querySelector(s)},dlg=q('dialog'),msg=function(t,bad){q('.ck-msg').textContent=t;q('.ck-msg').className='ck-msg'+(bad?' bad':'')};
+  q('[data-pick]').hidden=!!o.mentor;
+  function find(sid){return CK.filter(function(c){return c.kind===KIND&&c.sid===sid})[0]}
+  function stu(sid){return ST.filter(function(x){return x.id===sid})[0]}
+  function mine(s){return !!MY&&s.mentorId===MY}
+  function tile(s,n){var c=find(s.id)||{},k=(c.nums||[]).length,my=mine(s);
+    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(c.done?'✓ '+(k?k+'문제':'완료'):k?k+'문제':'&nbsp;')+'</em></button>'}
   function draw(){var f=q('[data-f=date]');if(f.value!==DATE)f.value=DATE;
-    q('.ck-kind').innerHTML=Object.keys(KIND).map(function(k){var s=summary(ST,CK,k);return '<button type="button" data-kind="'+k+'" aria-pressed="'+(k===K)+'"><b>'+KIND[k]+' 검사</b><big>'+s.done+' / '+s.total+'명</big><small>데스크 '+s.desk+' · 멘토 '+s.mentor+' · 남은 학생 '+s.left.length+'</small><small>학원생 '+s.member.join('/')+' · 센터만 '+s.other.join('/')+'</small></button>'}).join('');
-    var m=seating(ST),sum=summary(ST,CK,K);
-    q('.ck-halls').innerHTML=ROOMS.map(function(r){var t=0,d=0;var cells=r.rows.map(function(row){return row.map(function(x){if(x==='')return '<div></div>';if(x==='문')return '<div class="ck-door">문</div>';var s=m.by[x];if(!s)return '<div class="ck-s e"><small>'+x+'</small></div>';t++;if(find(K,s.id))d++;return tile(s,x)}).join('')}).join('');
+    var sum=summary(ST,CK),m=seating(ST),me=ST.filter(mine),ms=summary(me,CK),mn=(MT.filter(function(x){return x.id===MY})[0]||{}).name||'';
+    q('.ck-sum').innerHTML='<b>엔제 검사</b><big>'+sum.done+' / '+sum.total+'명 완료</big>'+(me.length?'<small><b style="color:#d6006c;font-size:14px">★ '+(o.mentor?'내':esc(mn)+' 멘토')+' 멘티 '+ms.done+' / '+ms.total+'</b></small>':'')+'<small>체크 중 '+sum.half+' · 데스크 '+sum.desk+' · 멘토 '+sum.mentor+'</small><small>학원생 '+sum.member.join('/')+' · 센터만 '+sum.other.join('/')+'</small>';
+    var sel=q('[data-f=mentor]'),h='<option value="">표시 안 함</option>'+MT.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.name)+' 멘토</option>'}).join('');if(sel._h!==h){sel._h=h;sel.innerHTML=h}sel.value=mn?MY:'';
+    q('[data-myleg]').hidden=!me.length;q('[data-myname]').textContent=o.mentor?'내 멘티':mn+' 멘토의 멘티';
+    q('.ck-halls').innerHTML=ROOMS.map(function(r){var t=0,d=0;var cells=r.rows.map(function(row){return row.map(function(x){if(x==='')return '<div></div>';if(x==='문')return '<div class="ck-door">문</div>';var s=m.by[x];if(!s)return '<div class="ck-s e"><small>'+x+'</small></div>';t++;if((find(s.id)||{}).done)d++;return tile(s,x)}).join('')}).join('');
       return '<div class="ck-hall"><h3><span>'+r.name+'</span><span>'+d+' / '+t+'</span></h3><div class="ck-grid" style="grid-template-columns:repeat('+r.cols+',minmax(0,1fr))">'+cells+'</div></div>'}).join('');
     q('[data-rest]').innerHTML=m.rest.length?'<b>자리 없는 학생 '+m.rest.length+'명</b><div class="ck-chips" style="margin-top:6px">'+m.rest.map(function(s){return tile(s,0)}).join('')+'</div>':'';
-    q('summary').textContent=KIND[K]+' 검사 남은 학생 '+sum.left.length+'명 이름 보기';q('[data-left]').innerHTML=sum.left.map(function(s){return tile(s,Number(s.seat)||0)}).join('')}
-  /* 오래 걸린 이전 응답이 새 화면을 덮지 않게 seq로 거른다 */
-  async function load(){if(AUTO)DATE=bizDay(now());var my=++seq,d=DATE;
-    try{var r=await Promise.all([o.store.students(),o.store.checks(d)]);if(my!==seq)return;ST=r[0];CK=r[1];if(!loaded){loaded=true;msg(ST.length?'학생을 누르면 완료로 저장되고, 데스크와 멘토 화면에 같이 보여요. 완료된 학생을 다시 누르면 취소할 수 있어요.':'등록된 학생이 없어요.')}draw()}
-    catch(e){if(my===seq)msg('불러오지 못했어요. 인터넷을 확인해 주세요. 잠시 뒤 다시 시도해요.',true),loaded=false}}
+    q('summary').textContent='완료 안 한 학생 '+sum.left.length+'명 이름 보기';q('[data-left]').innerHTML=sum.left.map(function(s){return tile(s,Number(s.seat)||0)}).join('');
+    sheet()}
+  /* 번호 체크 창 */
+  function sheet(){if(!OPEN)return;var s=stu(OPEN);if(!s){close();return}var c=find(OPEN)||{},nums=c.nums||[],ok=ready(nums),left=seq(1,NEED).filter(function(n){return nums.indexOf(n)<0});
+    var act=document.activeElement,key=act&&dlg.contains(act)?act.getAttribute('data-k'):null;
+    q('.ck-in').innerHTML='<div class="ck-hd"><h3 id="ck-t">'+(Number(s.seat)?Number(s.seat)+'번 ':'')+esc(s.name)+'</h3><button type="button" class="ck-x" data-k="x" data-close aria-label="닫기">✕</button></div>'
+      +'<div class="ck-nums" role="group" aria-label="푼 번호">'+seq(1,MAX).map(function(n){return '<button type="button" data-k="n'+n+'" data-n="'+n+'"'+(n>NEED?' class="x"':'')+' aria-pressed="'+(nums.indexOf(n)>-1)+'" aria-label="'+n+'번">'+n+'</button>'}).join('')+'</div>'
+      +'<div class="ck-row"><button type="button" data-k="a8" data-all="8">1~8번 모두</button><button type="button" data-k="a11" data-all="11">1~11번 모두</button><button type="button" data-k="a0" data-all="0">모두 지우기</button></div>'
+      +(c.done?'<p class="ck-st" style="color:#177245">✓ 완료 · '+(WHERE[c.where]||'')+(c.by&&c.by!==WHERE[c.where]?' '+esc(c.by):'')+' '+hm(c.at)+'</p><div class="ck-row"><button type="button" data-k="undo" data-undo>완료 취소</button><button type="button" data-k="x2" data-close>닫기</button></div>'
+        :ok?'<button type="button" class="ck-ok" data-k="ok" data-ok>완료</button>'
+        :'<p class="ck-st">'+(left.length===NEED?'푼 번호를 누르세요. 1~8번을 다 체크하면 완료 버튼이 나와요.':'남은 번호 '+left.join(', ')+' · 다 체크하면 완료 버튼이 나와요.')+'</p>');
+    if(key){var b=dlg.querySelector('[data-k="'+key+'"]')||dlg.querySelector('[data-ok],[data-close]');if(b)b.focus()}}
+  function close(){OPEN='';if(dlg.open)dlg.close()}
+  /* 오래 걸린 이전 응답이나 저장 중인 체크를 덮지 않게 거른다 */
+  async function load(){if(AUTO&&!OPEN)DATE=bizDay(now());var my=++turn,d=DATE;
+    try{var r=await Promise.all([o.store.students(),o.store.checks(d),o.store.mentors()]);if(my!==turn||wait)return;ST=r[0];CK=r[1];MT=r[2].sort(function(a,b){return a.name.localeCompare(b.name,'ko')});if(!loaded){loaded=true;msg(ST.length?'학생을 누르고 푼 번호를 체크하세요. 체크는 바로 저장되고, 데스크와 멘토 화면에 같이 보여요.':'등록된 학생이 없어요.')}draw()}
+    catch(e){if(my===turn){msg('불러오지 못했어요. 인터넷을 확인해 주세요. 잠시 뒤 다시 시도해요.',true);loaded=false}}}
   function soon(){clearTimeout(timer);timer=setTimeout(load,250)}
-  function rec(s,k,d,done){return {date:d,kind:k,sid:s.id,name:s.name,seat:Number(s.seat)||0,done:done,where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()}}
-  async function save(list,k,done){var d=DATE,bad=[],i=0;list=list.filter(function(s){return !busy[k+s.id]});if(!list.length)return;list.forEach(function(s){busy[k+s.id]=1});msg('저장 중…');
-    async function work(){while(i<list.length){var s=list[i++];try{await (done?o.store.mark:o.store.unmark)(rec(s,k,d,done))}catch(e){bad.push(s.name)}delete busy[k+s.id]}}
-    await Promise.all([work(),work(),work(),work()]);await load();
-    var t=list.length===1?list[0].name:list.length+'명';
-    if(bad.length)msg('저장하지 못한 학생: '+bad.join(', ')+'. 다시 눌러 주세요.',true);else msg(t+' '+KIND[k]+' 검사 '+(done?'완료':'취소')+' · 저장했어요.')}
-  el.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
-    if(b.dataset.kind){K=b.dataset.kind;try{localStorage.setItem('bestian-ck-kind',K)}catch(x){}draw();return}
-    if(!loaded){msg('아직 불러오는 중이에요.');return}
-    if(b.hasAttribute('data-range')){var l=range(ST,CK,K,q('[data-f=a]').value,q('[data-f=b]').value);if(!l){msg('1에서 99 사이의 번호를 두 칸에 넣어 주세요.',true);return}if(!l.length){msg('그 번호에는 남은 학생이 없어요.');return}
-      if(confirm(KIND[K]+' 검사를 '+l.length+'명 완료로 표시할까요?\n\n'+l.map(function(s){return s.seat+' '+s.name}).join(', ')))save(l,K,true);return}
-    var s=ST.filter(function(x){return x.id===b.dataset.sid})[0];if(!s)return;var c=find(K,s.id);
-    if(!c){save([s],K,true);return}
-    if(confirm(s.name+' '+KIND[K]+' 검사 완료를 취소할까요?\n('+(WHERE[c.where]||'')+(c.by&&c.by!==WHERE[c.where]?' '+c.by:'')+' '+hm(c.at)+' 검사)'))save([s],K,false)});
+  /* 누르면 화면에 먼저 보이고, 저장은 누른 순서대로 한다 */
+  function change(s,ch,say){var who={date:DATE,sid:s.id,name:s.name,seat:Number(s.seat)||0,where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()},old=find(s.id),rec;
+    try{rec=apply(old,who,ch)}catch(e){return}
+    CK=CK.filter(function(c){return c!==old}).concat([rec]);wait++;msg('저장 중…');draw();
+    queue=queue.then(function(){return o.store.edit(who,ch)}).then(function(){if(!failed)msg(s.name+' '+say+' · 저장했어요.')},function(e){failed=true;close();
+        msg(e&&e.message==='NEED'?s.name+' 학생은 다른 곳에서 번호를 바꿔 완료하지 못했어요. 다시 확인해 주세요.':s.name+' 학생 체크를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
+      .then(function(){wait--;if(!wait){failed=false;load()}})}
+  el.addEventListener('click',function(e){if(e.target===dlg){close();return}var b=e.target.closest('button');if(!b)return;
+    if(b.hasAttribute('data-close')){close();return}
+    if(b.dataset.sid){if(!loaded){msg('아직 불러오는 중이에요.');return}if(!stu(b.dataset.sid))return;OPEN=b.dataset.sid;sheet();dlg.showModal();return}
+    var s=stu(OPEN);if(!s)return;var c=find(OPEN)||{},nums=c.nums||[];
+    if(b.dataset.n){var n=Number(b.dataset.n),has=nums.indexOf(n)>-1;if(has&&c.done&&n<=NEED&&!confirm(n+'번을 지우면 완료도 풀려요. 지울까요?'))return;change(s,has?{off:[n]}:{on:[n]},n+'번 '+(has?'지움':'체크'))}
+    else if(b.dataset.all){var k=Number(b.dataset.all);if(k)change(s,{on:seq(1,k)},'1~'+k+'번 체크');else if((nums.length||c.done)&&confirm(s.name+' 학생이 체크한 번호를 모두 지울까요?'))change(s,{off:seq(1,MAX),done:false},'체크 모두 지움')}
+    else if(b.hasAttribute('data-ok')){change(s,{done:true},'엔제 완료');close()}
+    else if(b.hasAttribute('data-undo'))change(s,{done:false},'완료 취소')});
+  dlg.addEventListener('close',function(){OPEN=''});
   q('[data-f=date]').addEventListener('change',function(e){AUTO=!e.target.value||e.target.value===bizDay(now());DATE=e.target.value||bizDay(now());CK=[];draw();load()});
+  q('[data-f=mentor]').addEventListener('change',function(e){MY=e.target.value;try{localStorage.setItem('bestian-ck-mentor',MY)}catch(x){}draw()});
   draw();load();o.store.watch(soon);setInterval(load,20000);window.addEventListener('focus',soon)}
 
-var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,summary:summary,range:range,supa:supa,mock:mock,mount:mount};
+var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,ready:ready,apply:apply,summary:summary,supa:supa,mock:mock,mount:mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BCheck=api;
 })(this);

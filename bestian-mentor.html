@@ -23,6 +23,9 @@
 #mcBar[hidden]{display:none!important}
 #mcBar b{color:var(--navy,#004f80)}
 #mcBar button{font:inherit;font-size:12.5px;font-weight:700;border:0;border-radius:999px;padding:5px 10px;cursor:pointer;background:var(--surface2,#eef5fa);color:var(--fg,#1d2328)}
+#mcNoLink{margin:0;padding:10px 16px;background:#fff3d6;color:#5a3900;font-weight:700;font-size:14.5px;text-align:center}
+#mcNoLink[hidden]{display:none!important}
+.is-mentor .adm{display:none!important}
 #mcStaff{position:fixed;inset:0;z-index:95;background:rgba(20,30,40,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 #mcStaff[hidden]{display:none!important}
 #mcStaff .box{background:var(--surface,#fff);color:var(--fg,#1d2328);border-radius:14px;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:18px 20px;display:grid;gap:12px}
@@ -52,10 +55,11 @@
   </div>
 </div>
 <div id="mcBar" hidden><span><b id="mcWho"></b> <span id="mcRole"></span></span><button type="button" id="mcStaffBtn" hidden>계정 관리</button><button type="button" id="mcOut">로그아웃</button></div>
+<div id="mcNoLink" role="status" hidden>아직 담당 멘토가 연결되지 않아 멘티 상담이 보이지 않아요. 원장님께 [계정 관리]에서 담당 멘토를 연결해 달라고 말씀해 주세요.</div>
 <div id="mcStaff" hidden>
   <div class="box">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>계정 관리</h3><button type="button" class="g" id="mcStaffX">닫기</button></div>
-    <p class="hint" style="margin:0">선생님이 멘토 센터에서 [처음이면 가입]을 하면 아래 '승인 대기'에 올라옵니다. [승인]을 눌러야 자료를 볼 수 있어요. 그만둔 선생님은 '끄기'를 누르면 바로 막혀요.</p>
+    <p class="hint" style="margin:0">선생님이 멘토 센터에서 [처음이면 가입]을 하면 아래 '승인 대기'에 올라옵니다. [승인]을 눌러야 자료를 볼 수 있어요. 그만둔 선생님은 '끄기'를 누르면 바로 막혀요. <b>담당 멘토</b>를 연결해야 그 멘토의 멘티 상담이 보이고, 다른 멘토의 상담은 보이지 않아요.</p>
     <div id="mcPending"></div>
     <p class="hint" style="margin:0">미리 등록해 두려면 (가입하면 바로 들어옵니다):</p>
     <div class="add"><input id="mcNewEmail" type="email" placeholder="이메일"><input id="mcNewName" type="text" placeholder="이름 (예: 김멘토)"><select id="mcNewRole"><option value="mentor">멘토</option><option value="admin">원장·부원장</option></select><button type="button" id="mcAdd">등록</button></div>
@@ -66,7 +70,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="bestian-mentoring.js"></script>
 <script src="bestian-relay.js"></script>
-<script src="bestian-check.js"></script>
+<script src="bestian-check.js?v=20261231"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
    멘토 센터의 원래 코드는 그대로 두고, 저장 위치만 데스크 서버(bestian_mc_docs 표)로 바뀝니다.
@@ -89,10 +93,15 @@ function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
 /* 한 번 들어온 기기는 이메일을 기억해서 다음부터 비밀번호만 넣는다 */
 function known(){var e=lsGet('bestian-mc-email');if(e&&!$('mcEmail').value)$('mcEmail').value=e;var k=!!e&&$('mcEmail').value===e;$('mcKnown').hidden=!k;$('mcKnownEmail').textContent=e;$('mcEmailL').hidden=k;$('mcNameL').hidden=k}
-function enter(me){ME=me;lsSet('bestian-mc-email',me.email);lsSet('bestian-mc-name','');$('mcAuth').hidden=true;$('mcBar').hidden=false;$('mcWho').textContent=me.name||me.email;$('mcRole').textContent=me.role==='admin'?'· 원장·부원장':'· 멘토';$('mcStaffBtn').hidden=me.role!=='admin';if(me.role==='admin')pendingCount();readyRes(true)}
+/* 멘토는 자기 멘티 것만 본다. 실제로 막는 곳은 서버 권한(bestian_mentee_privacy.sql)이고, 화면은 거기에 맞춰 보여 준다 */
+window.__mcMine={isMentor:function(){return !!ME&&ME.role!=='admin'},id:function(){return ME&&ME.mentor_id||''},
+  has:function(s){return !!ME&&!!ME.mentor_id&&!!s&&s.mentorId===ME.mentor_id},
+  only:function(list){return this.isMentor()?list.filter(this.has):list}};
+function enter(me){ME=me;document.documentElement.classList.toggle('is-mentor',me.role!=='admin');$('mcNoLink').hidden=me.role==='admin'||!!me.mentor_id;lsSet('bestian-mc-email',me.email);lsSet('bestian-mc-name','');$('mcAuth').hidden=true;$('mcBar').hidden=false;$('mcWho').textContent=me.name||me.email;$('mcRole').textContent=me.role==='admin'?'· 원장·부원장':'· 멘토';$('mcStaffBtn').hidden=me.role!=='admin';if(me.role==='admin')pendingCount();readyRes(true)}
 async function pendingCount(){if(MOCK||!sb)return;var r=await sb.from('bestian_staff').select('email,status').eq('status','pending');var n=r.error?0:(r.data||[]).filter(function(s){return s.status==='pending'}).length;$('mcStaffBtn').textContent=n?'계정 관리 · 승인 대기 '+n+'명':'계정 관리'}
 async function check(){
-  if(MOCK){enter({email:'mock@local',name:'연습 모드',role:'admin'});return}
+  if(MOCK){var as=new URLSearchParams(location.search).get('as'),am=as&&(mockAll().mentors||{})[as]; /* ?mock=1&as=멘토id : 멘토로 들어온 화면 연습 */
+    enter(as?{email:'mentor@local',name:am?am.name:'연결 안 된 멘토',role:'mentor',mentor_id:am?as:''}:{email:'mock@local',name:'연습 모드',role:'admin'});return}
   if(!sb){showAuth('서버에 연결하지 못했어요. 인터넷을 확인하고 새로고침하세요.');return}
   var s=(await sb.auth.getSession()).data.session;
   if(!s){showAuth();known();return}
@@ -133,19 +142,25 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 /* ---------- 계정 관리 (원장·부원장만) ---------- */
 async function openStaff(){$('mcStaff').hidden=false;await renderStaff()}
+var MTL=[];
+/* 가입 이름과 배정 명단의 멘토 이름이 딱 한 명만 맞을 때 자동으로 고른다 */
+function linkFor(name){var n=String(name||'').trim(),h=n.length>1?MTL.filter(function(m){return m.name.indexOf(n)>-1}):[];return h.length===1?h[0].id:''}
+function linkSel(s,attr){var cur=s.mentor_id||(attr==='pick'?linkFor(s.name):'');return '<select data-'+attr+'="'+esc(s.email)+'" aria-label="'+esc(s.name)+' 담당 멘토">'+'<option value="">연결 안 됨</option>'+MTL.map(function(m){return '<option value="'+esc(m.id)+'"'+(m.id===cur?' selected':'')+'>'+esc(m.name)+'</option>'}).join('')+'</select>'}
 async function renderStaff(){var box=$('mcStaffList');if(MOCK){box.textContent='연습 모드에서는 계정 관리를 쓸 수 없어요.';return}
   var r=await sb.from('bestian_staff').select('*').order('role').order('name');if(r.error){box.textContent='불러오지 못했어요: '+r.error.message;return}
+  try{MTL=(await rows('mentors')).map(function(x){return {id:x.id,name:String(x.data.name||'')}}).filter(function(m){return m.name})}catch(e){box.textContent='멘토 명단을 불러오지 못했어요. 창을 닫고 다시 열어 주세요.';return}
   var wait=r.data.filter(function(s){return s.status==='pending'}),rest=r.data.filter(function(s){return s.status!=='pending'});
-  $('mcPending').innerHTML=wait.length?'<b style="font-size:15px">승인 대기 '+wait.length+'명</b>'+wait.map(function(s){return '<div class="pd"><span><b>'+esc(s.name||'(이름 없음)')+'</b> '+esc(s.email)+'</span><button type="button" data-approve="'+esc(s.email)+'">승인</button><button type="button" class="no" data-reject="'+esc(s.email)+'">거절</button></div>'}).join(''):'<span class="hint">승인을 기다리는 사람이 없어요.</span>';
+  $('mcPending').innerHTML=wait.length?'<b style="font-size:15px">승인 대기 '+wait.length+'명</b>'+wait.map(function(s){return '<div class="pd"><span><b>'+esc(s.name||'(이름 없음)')+'</b> '+esc(s.email)+'</span><label style="font-size:13px">담당 멘토 '+linkSel(s,'pick')+'</label><button type="button" data-approve="'+esc(s.email)+'">승인</button><button type="button" class="no" data-reject="'+esc(s.email)+'">거절</button></div>'}).join(''):'<span class="hint">승인을 기다리는 사람이 없어요.</span>';
   $('mcPending').querySelectorAll('[data-approve],[data-reject]').forEach(function(b){b.onclick=async function(){var ok=b.hasAttribute('data-approve'),em=ok?b.dataset.approve:b.dataset.reject;if(!ok&&!confirm(em+' 가입을 거절할까요?'))return;b.disabled=true;
-    var u=await sb.from('bestian_staff').update(ok?{active:true,status:'approved'}:{active:false,status:'rejected'}).eq('email',em);if(u.error)alert('바꾸지 못했어요: '+u.error.message);renderStaff();pendingCount()}});
-  box.innerHTML='<table><tr><th>이름</th><th>이메일</th><th>역할</th><th></th></tr>'+rest.map(function(s){return '<tr style="'+(s.active?'':'opacity:.5')+'"><td>'+esc(s.name)+'</td><td>'+esc(s.email)+'</td><td>'+(s.role==='admin'?'원장·부원장':'멘토')+(s.status==='rejected'?' · 거절함':'')+'</td><td><button type="button" class="g" data-st="'+esc(s.email)+'" data-on="'+(s.active?'0':'1')+'">'+(s.active?'끄기':s.status==='rejected'?'승인하기':'다시 켜기')+'</button></td></tr>'}).join('')+'</table>';
+    var u=await sb.from('bestian_staff').update(ok?{active:true,status:'approved',mentor_id:b.parentNode.querySelector('[data-pick]').value||null}:{active:false,status:'rejected'}).eq('email',em);if(u.error)alert('바꾸지 못했어요: '+u.error.message);renderStaff();pendingCount()}});
+  box.innerHTML='<table><tr><th>이름</th><th>이메일</th><th>역할</th><th>담당 멘토</th><th></th></tr>'+rest.map(function(s){return '<tr style="'+(s.active?'':'opacity:.5')+'"><td>'+esc(s.name)+'</td><td>'+esc(s.email)+'</td><td>'+(s.role==='admin'?'원장·부원장':'멘토')+(s.status==='rejected'?' · 거절함':'')+'</td><td>'+(s.role==='admin'?'전체 보기':linkSel(s,'link'))+'</td><td><button type="button" class="g" data-st="'+esc(s.email)+'" data-on="'+(s.active?'0':'1')+'">'+(s.active?'끄기':s.status==='rejected'?'승인하기':'다시 켜기')+'</button></td></tr>'}).join('')+'</table>';
   var c=await sb.from('bestian_settings').select('value').eq('key','vocab_code').maybeSingle();
   $('mcCodeBox').innerHTML='<b style="font-size:15px">영단어 센터 코드</b><p class="hint" style="margin:0">학생이 영단어 시험을 처음 열 때 한 번 넣는 숫자예요. 밖으로 새면 바꾸세요.</p><div style="display:flex;gap:6px;flex-wrap:wrap"><input id="mcCode" value="'+esc(c.data?c.data.value:'')+'" inputmode="numeric" style="max-width:160px"><button type="button" id="mcCodeSave">코드 저장</button></div>';
   $('mcCodeSave').onclick=async function(){var v=($('mcCode').value||'').trim();if(v.length<4){alert('4자리 이상으로 정하세요.');return}var w=await sb.from('bestian_settings').upsert({key:'vocab_code',value:v});alert(w.error?'저장하지 못했어요: '+w.error.message:'저장했어요. 학생들에게 새 코드를 알려 주세요.')};
+  box.querySelectorAll('[data-link]').forEach(function(x){x.onchange=async function(){var u=await sb.from('bestian_staff').update({mentor_id:x.value||null}).eq('email',x.dataset.link);if(u.error)alert('바꾸지 못했어요: '+u.error.message);renderStaff()}});
   box.querySelectorAll('[data-st]').forEach(function(b){b.onclick=async function(){var on=b.dataset.on==='1';if(!on&&b.dataset.st===ME.email){alert('내 계정은 끌 수 없어요.');return}var u=await sb.from('bestian_staff').update(on?{active:true,status:'approved'}:{active:false}).eq('email',b.dataset.st);if(u.error)alert(u.error.message);renderStaff()}})}
 async function addStaff(){var e=($('mcNewEmail').value||'').trim().toLowerCase(),n=($('mcNewName').value||'').trim(),ro=$('mcNewRole').value;if(!e||e.indexOf('@')<1){alert('이메일을 넣어 주세요.');return}
-  var r=await sb.from('bestian_staff').upsert({email:e,name:n,role:ro,active:true,status:'approved'});if(r.error){alert('등록하지 못했어요: '+r.error.message);return}$('mcNewEmail').value='';$('mcNewName').value='';renderStaff()}
+  var r=await sb.from('bestian_staff').upsert({email:e,name:n,role:ro,active:true,status:'approved',mentor_id:ro==='mentor'&&linkFor(n)||null});if(r.error){alert('등록하지 못했어요: '+r.error.message);return}$('mcNewEmail').value='';$('mcNewName').value='';renderStaff()}
 
 /* ---------- 문서 저장소 (클로드 db와 같은 모양) ---------- */
 var LISTEN={},TIMERS={},MOCKK='bestian_mc_mock';
@@ -155,8 +170,11 @@ function split(path){var s=String(path).split('/').filter(Boolean);return s}
 function clone(v){return v==null?v:JSON.parse(JSON.stringify(v))}
 function err(code,message){var e=new Error(message||code);e.code=code;return e}
 function snapDoc(id,data){var d=data==null?undefined:Object.freeze(clone(data));return {id:id,exists:data!=null,data:function(){return d==null?undefined:clone(d)},metadata:{fromCache:false,hasPendingWrites:false}}}
+/* 연습 모드에서도 서버 권한과 똑같이 거른다 */
+function mockOk(col,d){if(!ME||ME.role==='admin'||['counsel','requests','weekly'].indexOf(col)<0)return true;var st=mockAll().students||{};
+  var hit=Object.keys(st).filter(function(k){return d.sid?k===d.sid:st[k].name===d.name});return !!ME.mentor_id&&hit.length>0&&hit.every(function(k){return st[k].mentorId===ME.mentor_id})}
 async function rows(col){
-  if(MOCK){var a=mockAll()[col]||{};return Object.keys(a).map(function(k){return {id:k,data:a[k]}})}
+  if(MOCK){var a=mockAll()[col]||{};return Object.keys(a).filter(function(k){return mockOk(col,a[k])}).map(function(k){return {id:k,data:a[k]}})}
   var out=[],from=0,step=1000;
   for(;;){var r=await sb.from('bestian_mc_docs').select('id,data').eq('col',col).order('id').range(from,from+step-1);if(r.error)throw err('unavailable',r.error.message);out=out.concat(r.data||[]);if(!r.data||r.data.length<step)break;from+=step}
   return out}
@@ -165,7 +183,7 @@ async function one(col,id){
   var r=await sb.from('bestian_mc_docs').select('data').eq('col',col).eq('id',id).maybeSingle();if(r.error)throw err('unavailable',r.error.message);return r.data?r.data.data:null}
 async function put(col,id,data){
   if(!data||typeof data!=='object'||Array.isArray(data))throw err('invalid_argument','document body must be an object');
-  if(MOCK){var a=mockAll();a[col]=a[col]||{};a[col][id]=clone(data);mockSave(a);bump(col);return}
+  if(MOCK){if(!mockOk(col,data))throw err('invalid_argument','not my mentee');var a=mockAll();a[col]=a[col]||{};a[col][id]=clone(data);mockSave(a);bump(col);return}
   var r=await sb.from('bestian_mc_docs').upsert({col:col,id:id,data:data});if(r.error)throw err(/row-level|permission/i.test(r.error.message)?'invalid_argument':'unavailable',r.error.message);bump(col)}
 async function del(col,id){
   if(MOCK){var a=mockAll();if(a[col])delete a[col][id];mockSave(a);bump(col);return}
@@ -489,6 +507,7 @@ details.settings summary{cursor:pointer;color:var(--muted);font-size:13.5px;font
 .sk-seat.long .sk-nm{font-size:10.5px;letter-spacing:-.6px}
 .sk-grid.c7 .sk-nm{font-size:11.5px}.sk-grid.c7 .sk-seat.long .sk-nm{font-size:9.5px}
 .sk-seat .sk-gl{position:absolute;top:3px;right:4px;font-style:normal;font-weight:900;font-size:11px;line-height:1}
+.sk-seat.my{box-shadow:0 0 0 3px #d6006c}.sk-seat.my .sk-no{color:#d6006c;font-weight:900}.sk-sw.my{box-shadow:0 0 0 2.5px #d6006c}.only-mentor{display:none!important}.is-mentor .only-mentor{display:inline-flex!important}
 .sk-seat.empty{background:transparent;border:1.5px dashed var(--line);color:var(--muted)}
 .sk-seat.empty .sk-no{position:static;font-size:12.5px}
 .sk-seat.done .sk-no{color:inherit;opacity:.85}
@@ -596,7 +615,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     <a href="#relay">전달 <span id="rlBadge" hidden></span></a>
     <a href="#prereg">사전 신청 명단</a>
     <a href="#sched">스케줄러 검사</a>
-    <a href="#check">플래너·엔제 검사</a>
+    <a href="#check">엔제 검사</a>
     <a href="#weekly">주간 관리</a>
     <a href="#live">스터디센터 라이브</a>
     <a href="#history">한국사</a>
@@ -844,7 +863,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     <div class="panel sk-map">
       <div class="sk-maphead">
         <div class="sk-rooms" id="skRooms" role="group" aria-label="열람실 고르기"></div>
-        <div class="sk-mapleg"><span><i class="sk-sw"></i>아직 검사 전</span><span><i class="sk-sw empty"></i>빈자리 · 누르면 학생 앉히기</span></div>
+        <div class="sk-mapleg"><span class="only-mentor"><i class="sk-sw my"></i>★ 내 멘티</span><span><i class="sk-sw"></i>아직 검사 전</span><span><i class="sk-sw empty"></i>빈자리 · 누르면 학생 앉히기</span></div>
       </div>
       <div class="sk-move" id="skMove" hidden><span id="skMoveTxt"></span><button type="button" class="btn ghost sm" id="skMoveX">그만두기</button></div>
       <p class="hint" id="skMapHint" style="margin:0" hidden></p>
@@ -897,9 +916,9 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   </div>
 </section>
 
-<!-- ===== 플래너·엔제 검사 ===== -->
+<!-- ===== 엔제 검사 ===== -->
 <section class="view" id="v-check" hidden>
-  <div class="sec-title"><h2>플래너·엔제 검사</h2><span>자리를 누르면 완료 · 데스크에서 검사한 것과 함께 모여요</span></div>
+  <div class="sec-title"><h2>엔제 검사</h2><span>학생을 누르고 푼 번호를 체크 · 데스크에서 검사한 것과 함께 모여요</span></div>
   <div class="panel" id="ckBox"></div>
 </section>
 
@@ -1119,7 +1138,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 
   <!-- 학생·멘토 -->
   <div id="wkp-roster" class="wkp" style="display:grid;gap:16px">
-    <div class="grid2">
+    <div class="grid2 adm">
       <div class="panel">
         <h3>멘토</h3>
         <div class="row" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="mtName" placeholder="멘토 이름 (예: 김선배 · 서울대)" maxlength="30"><button class="btn" type="button" id="mtAdd">추가</button></div>
@@ -1141,9 +1160,9 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
       </div>
     </div>
     <div class="panel">
-      <div class="msg-head" style="margin-bottom:10px"><h3 style="margin:0">학생 명단 · 멘토 배정</h3><div class="sc-unitbar" id="rosterFilter"></div></div>
+      <div class="msg-head" style="margin-bottom:10px"><h3 style="margin:0">학생 명단<span class="adm"> · 멘토 배정</span></h3><div class="sc-unitbar" id="rosterFilter"></div></div>
       <div class="tbl-wrap"><table class="sc-table" id="stTable"></table></div>
-      <p class="hint" style="margin:8px 0 0">표에서 멘토와 등원일을 바로 바꿀 수 있어요. 등원일이 있으면 첫 주 목표 시간을 나온 날만큼만 계산하고, 비어 있으면 원래 다니던 학생으로 봅니다. 멘토 한 명이 월·수·금 하루 10~15명을 상담하니 멘토당 30~45명이 적당해요.</p>
+      <p class="hint adm" style="margin:8px 0 0">표에서 멘토와 등원일을 바로 바꿀 수 있어요. 등원일이 있으면 첫 주 목표 시간을 나온 날만큼만 계산하고, 비어 있으면 원래 다니던 학생으로 봅니다. 멘토 한 명이 월·수·금 하루 10~15명을 상담하니 멘토당 30~45명이 적당해요.</p>
     </div>
   </div>
 
@@ -1196,7 +1215,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
       <div class="panel" style="display:grid;gap:10px;align-content:start">
         <h3 style="margin:0">상담 요청하기</h3>
         <p class="hint" style="margin:0">멘토가 상담하다 성적·학습 방향·태도 문제로 원장님이나 부원장님 상담이 필요할 때 요청을 남기세요. 요청받은 분이 멘토 센터를 열면 그날 할 상담이 팝업으로 떠요.</p>
-        <div class="row"><select id="rqStudent" class="sel"></select><input type="text" id="rqStudentFree" placeholder="명단에 없으면 이름 직접 입력" maxlength="20"></div>
+        <div class="row"><select id="rqStudent" class="sel"></select><input type="text" class="adm" id="rqStudentFree" placeholder="명단에 없으면 이름 직접 입력" maxlength="20"></div>
         <div class="field"><span>요청 대상</span><div class="seg" id="rqTarget"><button type="button" data-v="원장" aria-pressed="true">원장</button><button type="button" data-v="부원장" aria-pressed="false">부원장</button><button type="button" data-v="멘토" aria-pressed="false">멘토</button></div></div>
         <div class="field"><span>상담 종류</span><div class="seg" id="rqKind" style="flex-wrap:wrap"><button type="button" data-v="성적" aria-pressed="true">성적</button><button type="button" data-v="학습 방향" aria-pressed="false">학습 방향</button><button type="button" data-v="태도·출결" aria-pressed="false">태도·출결</button><button type="button" data-v="학부모 요청" aria-pressed="false">학부모 요청</button><button type="button" data-v="기타" aria-pressed="false">기타</button></div></div>
         <div class="row"><label class="field"><span>상담 희망일</span><input type="date" id="rqDue"></label><label class="field"><span>요청자</span><input type="text" id="rqBy" placeholder="예: 김선배 멘토" maxlength="20"></label></div>
@@ -1423,7 +1442,8 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     for(const l of lines){const p=l.split(/[,，\t]/).map(x=>x.trim());const member=!/비원생/.test(p[2]||'');const cls=/일반/.test(p[3]||'')?'general':'mentor';const mt=MT.find(m=>p[4]&&m.name.includes(p[4]));
       if(await addStudent(p[0]||'',p[1]||'',member,cls,mt?mt.id:'',p[5]))n++}
     if(n){$('#stBulk').value='';toast(n+'명을 추가했어요')}});
-  function filterBar(el,cur,onPick){el.innerHTML=[['all','전체'],...MT.map(m=>[m.id,m.name]),['none','미배정']].map(([v,l])=>`<button type="button" data-f="${v}" aria-pressed="${cur===v}">${esc(l)}${v==='all'?' '+ST.length:v==='none'?' '+ST.filter(s=>!s.mentorId).length:' '+ST.filter(s=>s.mentorId===v).length}</button>`).join('');
+  function filterBar(el,cur,onPick){if(window.__mcMine&&window.__mcMine.isMentor()){el.onclick=null;el.innerHTML='<span class="pill now">내 멘티 '+ST.length+'명</span>';return}
+    el.innerHTML=[['all','전체'],...MT.map(m=>[m.id,m.name]),['none','미배정']].map(([v,l])=>`<button type="button" data-f="${v}" aria-pressed="${cur===v}">${esc(l)}${v==='all'?' '+ST.length:v==='none'?' '+ST.filter(s=>!s.mentorId).length:' '+ST.filter(s=>s.mentorId===v).length}</button>`).join('');
     el.onclick=e=>{const b=e.target.closest('button[data-f]');if(b)onPick(b.dataset.f)}}
   const notYet=s=>!!s.start&&s.start>iso(new Date());
   function renderRoster(){
@@ -1433,7 +1453,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     const rows=filtered(rosterF);
     if(!rows.length){$('#stTable').innerHTML='<tr><td style="text-align:left;font-weight:500;color:var(--muted)">학생이 없어요.</td></tr>';return}
     const opt=cur=>'<option value="">미배정</option>'+MT.map(m=>`<option value="${m.id}"${m.id===cur?' selected':''}>${esc(m.name)}</option>`).join('');
-    $('#stTable').innerHTML='<thead><tr><th>이름</th><th>학교·학년</th><th>구분</th><th>반</th><th>등원일</th><th>멘토</th><th></th></tr></thead><tbody>'+rows.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.school||'')}</td><td>${s.member?'원생':'<span class="hint">비원생</span>'}</td><td>${s.cls==='general'?'일반':'멘토링'}</td><td><input type="date" data-start="${s.id}" value="${esc(s.start||'')}" aria-label="${esc(s.name)} 등원일" style="width:auto;padding:5px 8px;font-size:13px">${notYet(s)?' <span class="pill now">등원 예정</span>':''}</td><td><select class="sel" data-mt="${s.id}" style="width:auto;padding:5px 8px;font-size:13px">${opt(s.mentorId)}</select></td><td><button class="btn danger sm" type="button" data-del="${s.id}">삭제</button></td></tr>`).join('')+'</tbody>'}
+    $('#stTable').innerHTML='<thead><tr><th>이름</th><th>학교·학년</th><th>구분</th><th>반</th><th>등원일</th><th>멘토</th><th></th></tr></thead><tbody>'+rows.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.school||'')}</td><td>${s.member?'원생':'<span class="hint">비원생</span>'}</td><td>${s.cls==='general'?'일반':'멘토링'}</td><td><input type="date" data-start="${s.id}" value="${esc(s.start||'')}" aria-label="${esc(s.name)} 등원일" style="width:auto;padding:5px 8px;font-size:13px">${notYet(s)?' <span class="pill now">등원 예정</span>':''}</td><td><select class="sel" data-mt="${s.id}"${window.__mcMine&&window.__mcMine.isMentor()?" disabled":""} style="width:auto;padding:5px 8px;font-size:13px">${opt(s.mentorId)}</select></td><td><button class="btn danger sm adm" type="button" data-del="${s.id}">삭제</button></td></tr>`).join('')+'</tbody>'}
   $('#stTable').addEventListener('change',async e=>{const di=e.target.closest('input[data-start]');if(di){if(await patchStu(di.dataset.start,{start:di.value}))toast('등원일을 저장했어요');return}const sel=e.target.closest('select[data-mt]');if(!sel)return;const s=ST.find(x=>x.id===sel.dataset.mt);if(s&&await patchStu(s.id,{mentorId:sel.value}))toast('멘토를 바꿨어요')});
   $('#stTable').addEventListener('click',async e=>{const b=e.target.closest('button[data-del]');if(!b)return;
     if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{b.dataset.armed='';b.textContent='삭제'},3000);return}
@@ -1602,7 +1622,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     if(!db){$('#wkStatus').textContent='저장 기능을 쓸 수 없는 화면이에요. 입력한 내용은 이 화면을 닫으면 사라집니다. 원장님 계정이나 편집 권한을 받은 계정으로 열어 주세요.';return}
     wkDb=db;wkLive=true;let ready=0;const done=()=>{ready++;if(ready>=2)$('#wkStatus').textContent='학생 '+ST.length+'명 · 멘토 '+MT.length+'명 · 자동 저장됨'};
     db.collection('mentors').onSnapshot(sn=>{MT=sn.docs.map(d=>({id:d.id,...d.data()})).filter(m=>m.name).sort((a,b)=>(a.addedAt||'').localeCompare(b.addedAt||''));renderAll();if(!sn.metadata.fromCache)done()},()=>{$('#wkStatus').textContent='멘토 목록을 불러오지 못했어요.'});
-    db.collection('students').onSnapshot(sn=>{ST=sn.docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.name);renderAll();if(!sn.metadata.fromCache)done()},()=>{$('#wkStatus').textContent='학생 목록을 불러오지 못했어요.'});
+    db.collection('students').onSnapshot(sn=>{ST=window.__mcMine.only(sn.docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.name));renderAll();if(!sn.metadata.fromCache)done()},()=>{$('#wkStatus').textContent='학생 목록을 불러오지 못했어요.'});
     db.collection('vresults').onSnapshot(sn=>{VR=sn.docs.map(d=>d.data()).filter(r=>r.name)},()=>{});
     subscribeWeek();
   })();
@@ -1943,9 +1963,10 @@ ${f.role==='멘토'?'7. 멘토는 대학생 선배입니다. 입시 결과나 �
       +tdn.map(r=>' <span class="pill done">오늘 상담함 · '+esc(whoOf(r))+(+r.no?' · '+r.no+'회':'')+'</span>').join('')
       +(CST.length&&!CST.some(x=>x.name===name)?' <span class="pill todo">주간 관리에 없는 이름</span>':'')}
   async function saveRec(silent){const f=F(),t=$('#cOut').value.trim();if(!t){toast('보고서가 비어 있어요');return false}if(!f.name){toast('학생 이름을 적어 주세요');return false}
+    const stu=CST.filter(x=>x.name===f.name);if(window.__mcMine&&window.__mcMine.isMentor()&&!stu.length){toast('내 멘티의 상담만 저장할 수 있어요. 이름을 확인해 주세요.');return false}
     const id=f.no?'c'+hh(f.name+'|n'+f.no+'|'+f.role+'|'+f.who):'c'+hh(f.name+'|'+f.date+'|'+f.role+'|'+f.topic);
     const old=LOG.find(x=>x.id===id),now=new Date().toISOString();
-    const doc={name:f.name,grade:f.grade,date:f.date,role:f.role,who:f.who,no:f.no||0,topic:f.topic,promise:f.promise,report:t,internal:$('#cInternal').hidden?'':$('#cInternal').textContent,addedAt:old&&old.addedAt||now,updatedAt:now};
+    const doc={sid:stu.length===1?stu[0].id:old&&old.sid||'',name:f.name,grade:f.grade,date:f.date,role:f.role,who:f.who,no:f.no||0,topic:f.topic,promise:f.promise,report:t,internal:$('#cInternal').hidden?'':$('#cInternal').textContent,addedAt:old&&old.addedAt||now,updatedAt:now};
     if(live){try{await db.collection('counsel').doc(id).set(doc)}catch(e){toast(e&&e.code==='quota_exceeded'?'저장 공간이 가득 찼어요':'상담 기록에 저장하지 못했어요. 권한을 확인해 주세요');return false}}
     else{LOG=LOG.filter(x=>x.id!==id).concat([{id,...doc}]);renderLog()}
     savedSig=sigOf(f);noAuto=false;if(!silent)toast(live?'상담 기록에 저장했어요 · 다음 학생은 [새 상담]':'이 화면에만 임시 저장했어요');return true}
@@ -1965,9 +1986,9 @@ ${f.role==='멘토'?'7. 멘토는 대학생 선배입니다. 입시 결과나 �
   const cAt=/[?&]mock=1/.test(location.search)&&new URLSearchParams(location.search).get('at');
   const cNow=()=>cAt&&!isNaN(new Date(cAt))?new Date(cAt):new Date();
   const md=s=>String(s||'').slice(5).replace('-','/');
-  function myMentor(){let id='';try{id=localStorage.getItem('bestian-my-mentor')||''}catch(e){}if(MTS[id])return id;
+  function myMentor(){if(window.__mcMine&&window.__mcMine.isMentor())return window.__mcMine.id();let id='';try{id=localStorage.getItem('bestian-my-mentor')||''}catch(e){}if(MTS[id])return id;
     const me=window.__mcMe&&window.__mcMe(),n=String(me&&me.name||'').trim();return n.length>1&&Object.keys(MTS).find(k=>MTS[k].includes(n))||''}
-  function renderTodo(){const id=myMentor(),box=$('#cTodoList'),t=cToday();
+  function renderTodo(){const id=myMentor(),box=$('#cTodoList'),t=cToday();$('#cTodoMentor').hidden=!!(window.__mcMine&&window.__mcMine.isMentor());
     $('#cTodoMentor').innerHTML='<option value="">멘토 고르기</option>'+Object.keys(MTS).map(k=>'<option value="'+esc(k)+'"'+(k===id?' selected':'')+'>'+esc(MTS[k])+'</option>').join('');
     $('#cTodoSub').textContent=md(t)+' ('+'일월화수목금토'[cNow().getDay()]+')';
     if(!id){box.innerHTML='<span class="hint">'+(Object.keys(MTS).length?'오른쪽에서 내 이름을 고르면 오늘 상담할 학생이 보여요. 한 번만 고르면 이 기기가 기억해요.':'아직 등록된 멘토가 없어요. 주간 관리에서 멘토를 먼저 추가하세요.')+'</span>';return}
@@ -2024,7 +2045,7 @@ ${f.role==='멘토'?'7. 멘토는 대학생 선배입니다. 입시 결과나 �
     if(!d){$('#cLogStatus').textContent='저장 기능을 쓸 수 없는 화면이에요. 보고서는 복사해서 보내 주세요.';return}
     db=d;const tm=setTimeout(()=>{if(!live)$('#cLogStatus').textContent='상담 기록 저장소에 아직 연결되지 않았어요.'},10000);
     d.collection('mentors').onSnapshot(sn=>{MTS={};sn.docs.forEach(x=>{const m=x.data();if(m&&m.name)MTS[x.id]=m.name});renderSummary()},()=>{});
-    d.collection('students').onSnapshot(sn=>{CST=sn.docs.map(x=>({id:x.id,...x.data()})).filter(x=>x.name).sort((a,b)=>a.name.localeCompare(b.name,'ko'));renderSummary()},()=>{});
+    d.collection('students').onSnapshot(sn=>{CST=window.__mcMine.only(sn.docs.map(x=>({id:x.id,...x.data()})).filter(x=>x.name)).sort((a,b)=>a.name.localeCompare(b.name,'ko'));renderSummary()},()=>{});
     d.collection('counsel').onSnapshot(snap=>{live=true;clearTimeout(tm);LOG=snap.docs.map(x=>({id:x.id,...x.data()})).filter(r=>r.name);$('#cLogStatus').textContent='저장된 상담 '+LOG.length+'건 · 자동 저장됨';renderLog()},
       ()=>{clearTimeout(tm);$('#cLogStatus').textContent='상담 기록을 불러오지 못했어요. 권한을 확인해 주세요.'});})();
 })();
@@ -2055,6 +2076,7 @@ if(!['map','list','stats'].includes(VIEW))VIEW='map';if(ROOM!=='all'&&!ROOMS[ROO
 const mName=id=>(MT.find(m=>m.id===id)||{}).name||'';
 const rec=(sid,ds)=>(((WK[sid]||{}).days)||{})[ds]||{};
 const seatOf=s=>{const n=Math.round(Number(s&&s.seat));return n>0&&ROOM_OF[n]!=null?n:0};
+const isMy=s=>!!(window.__mcMine&&window.__mcMine.has(s));
 const inM=s=>MF==='all'||(MF==='none'?!s.mentorId:s.mentorId===MF);
 const pop=()=>ST.filter(inM);
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko');
@@ -2090,8 +2112,8 @@ function hallHtml(i,by){const room=ROOMS[i],c={A:0,B:0,C:0,D:0,n:0};
     const s=by[x];
     if(!s)return `<button type="button" class="sk-seat empty" data-seat="${x}" aria-label="${x}번 빈자리"><span class="sk-no">${x}</span></button>`;
     const g=rec(s.id,DATE)['c'+ROUND]||'',vis=inM(s);if(vis){if(g)c[g]++;else c.n++}
-    const cls=['sk-seat',g?'done g'+g:'',vis?'':'dim',Q&&s.name.includes(Q)?'hit':'',MOVE===s.id?'moving':'',s.name.length>=4?'long':''].filter(Boolean).join(' ');
-    return `<button type="button" class="${cls}" data-seat="${x}" data-sid="${esc(s.id)}" aria-label="${x}번 ${esc(s.name)}, ${ROUND}차 ${g?g+' 등급':'검사 전'}"><span class="sk-no">${x}</span><b class="sk-nm">${esc(s.name)}</b>${g?`<i class="sk-gl">${g}</i>`:''}</button>`}).join('')).join('');
+    const cls=['sk-seat',g?'done g'+g:'',vis?'':'dim',isMy(s)?'my':'',Q&&s.name.includes(Q)?'hit':'',MOVE===s.id?'moving':'',s.name.length>=4?'long':''].filter(Boolean).join(' ');
+    return `<button type="button" class="${cls}" data-seat="${x}" data-sid="${esc(s.id)}" aria-label="${x}번 ${esc(s.name)}, ${ROUND}차 ${g?g+' 등급':'검사 전'}${isMy(s)?', 내 멘티':''}"><span class="sk-no">${x}${isMy(s)?'★':''}</span><b class="sk-nm">${esc(s.name)}</b>${g?`<i class="sk-gl">${g}</i>`:''}</button>`}).join('')).join('');
   const sum=G.map(g=>`<span><i class="sk-g ${g}">${g}</i>${c[g]}</span>`).join('')+`<span class="sk-todo">검사 전 ${c.n}</span>`;
   return `<div class="sk-hall"><div class="sk-hallh"><h3>${room.name}${room.tag?`<small>${room.tag}</small>`:''}</h3><div class="sk-hsum">${sum}</div></div>`+
     `<div class="sk-grid${room.cols>=7?' c7':''}" style="grid-template-columns:repeat(${room.cols},minmax(0,1fr));max-width:${room.cols*68}px">${cells}</div></div>`}
@@ -2761,7 +2783,7 @@ const when=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+S
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko');
 let api=null,me=null,MT=[],ST=[],D={relay:[],reads:[]},loaded=false,reply=null,busy=false,tm=0,openIds=new Set();
 const mName=id=>(MT.find(m=>m.id===id)||{}).name||'';
-function mine(){let id='';try{id=localStorage.getItem('bestian-my-mentor')||''}catch(e){}if(mName(id))return id;
+function mine(){if(window.__mcMine.isMentor())return window.__mcMine.id();let id='';try{id=localStorage.getItem('bestian-my-mentor')||''}catch(e){}if(mName(id))return id;
   const n=String(me&&me.name||'').trim();return n.length>1&&(MT.find(m=>m.name.includes(n))||{}).id||''}
 /* 받는 사람 값: 종류|id */
 function target(v){const i=v.indexOf('|'),k=v.slice(0,i),id=v.slice(i+1);
@@ -2775,7 +2797,7 @@ function drawTo(){const sel=$('#rlTo'),old=sel.value,my=mine(),o=(v,t)=>`<option
     (ms.length?'<optgroup label="담당 학생">'+ms.map(m=>o('mentee|'+m.id,(m.id===my?'내 담당 학생 · ':'')+m.name+' 멘토 학생 '+n(m.id)+'명')).join('')+'</optgroup><optgroup label="멘토 한 명">'+ms.map(m=>o('mentor|'+m.id,m.name+' 멘토')).join('')+'</optgroup>':'')+
     (ST.length?'<optgroup label="학생 한 명">'+ST.slice().sort(byName).map(s=>o('student|'+s.id,s.name+(s.school?' · '+s.school:''))).join('')+'</optgroup>':'');
   if(sel._h!==h){sel._h=h;sel.innerHTML=h;sel.value=old;if(sel.selectedIndex<0)sel.value=''}
-  const m2=$('#rlMe'),h2='<option value="">멘토 앞으로 온 것 모두</option>'+MT.map(m=>o(m.id,m.name+' 멘토')).join('');if(m2._h!==h2){m2._h=h2;m2.innerHTML=h2}m2.value=my}
+  const m2=$('#rlMe'),h2='<option value="">멘토 앞으로 온 것 모두</option>'+MT.map(m=>o(m.id,m.name+' 멘토')).join('');if(m2._h!==h2){m2._h=h2;m2.innerHTML=h2}m2.value=my;m2.hidden=window.__mcMine.isMentor()}
 function draw(){if(!me)return;drawTo();if(!loaded)return;
   const key='s:'+me.email,read=new Set(D.reads.filter(x=>x.reader===key).map(x=>x.relay_id)),inn=D.relay.filter(r=>R.isForStaff(r,me.email,mine())),n=inn.filter(r=>!read.has(r.id)).length;
   $('#rlBadge').hidden=!n;$('#rlBadge').textContent=n;
@@ -2815,9 +2837,9 @@ $('#v-relay').addEventListener('click',async e=>{const b=e.target.closest('butto
 })();
 </script>
 <script>
-/* ===== 플래너·엔제 검사: 화면과 저장은 bestian-check.js ===== */
+/* ===== 엔제 검사: 화면과 저장은 bestian-check.js ===== */
 (async()=>{const db=window.claude&&window.claude.use?await window.claude.use('db'):null;if(!db||!window.BCheck)return;
   const sb=window.__mcSupabase,me=window.__mcMe();
-  BCheck.mount(document.querySelector('#ckBox'),{store:sb?BCheck.supa(sb):BCheck.mock(),where:'mentor',name:()=>me.name||me.email})})();
+  BCheck.mount(document.querySelector('#ckBox'),{store:sb?BCheck.supa(sb):BCheck.mock(),where:'mentor',mentor:me.mentor_id||'',name:()=>me.name||me.email})})();
 </script>
 </body></html>
