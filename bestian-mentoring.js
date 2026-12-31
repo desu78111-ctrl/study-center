@@ -20,6 +20,10 @@ function same(a,b){if(String(a.name||'').trim()!==String(b.name||'').trim())retu
 /* 사전 신청 한 줄 → 배정 명단에 넣을 학생. 신청 기록은 바꾸지 않는다 */
 function toStudent(r,now){return {name:r.name,school:r.school||'',member:r.member!=='비원생',cls:r.cls==='일반 관리반'?'general':'mentor',mentorId:'',start:r.start||OPEN,preregId:r.id,addedAt:now}}
 function missing(rows,students){return rows.filter(function(r){return r.status==='등록 확정'&&!students.some(function(s){return s.preregId===r.id||same(r,s)})})}
+/* 멘토·반 바꾸기: 일반 관리반이면 멘토가 빠지고, 멘토를 정하면 멘토링반이 된다. 저장할 두 값만 돌려준다 */
+function assign(s,p){var m=p.mentorId!==undefined?p.mentorId:(s.mentorId||''),c=p.cls||s.cls||'mentor';
+  if(p.cls==='general')m='';else if(p.mentorId)c='mentor';
+  return {mentorId:m,cls:c}}
 /* 멘토 한 명의 오늘: todo 상담할 학생(오래 못 한 순) · done 오늘 한 학생 · wait 등원 전 */
 function today(o){var out={todo:[],done:[],wait:[]};
   o.students.filter(function(s){return s.mentorId===o.mentorId&&s.cls!=='general'}).forEach(function(s){
@@ -38,6 +42,6 @@ function vocab(list,name,week,clean){clean=clean||function(x){return String(x||'
   if(!hit.length)return '';
   var avg=Math.round(hit.reduce(function(n,r){return n+r.correct/r.total*100},0)/hit.length);
   return hit.length===1?avg+'점':'평균 '+avg+'점 ('+hit.length+'회)'}
-var api={GOAL:GOAL,OPEN:OPEN,parseStart:parseStart,goal:goal,same:same,toStudent:toStudent,missing:missing,today:today,vocab:vocab};
+var api={GOAL:GOAL,OPEN:OPEN,parseStart:parseStart,goal:goal,same:same,toStudent:toStudent,missing:missing,assign:assign,today:today,vocab:vocab};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BMentoring=api;
 })(this);

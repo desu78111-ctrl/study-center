@@ -69,7 +69,7 @@
 </div>
 <script src="bestian-branch.js?v=20261231f"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="bestian-mentoring.js"></script>
+<script src="bestian-mentoring.js?v=20261231g"></script>
 <script src="bestian-relay.js"></script>
 <script src="bestian-check.js?v=20261231f"></script>
 <script src="bestian-update.js"></script>
@@ -1163,8 +1163,10 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     </div>
     <div class="panel">
       <div class="msg-head" style="margin-bottom:10px"><h3 style="margin:0">학생 명단<span class="adm"> · 멘토 배정</span></h3><div class="sc-unitbar" id="rosterFilter"></div></div>
+      <input type="text" id="rosterQ" placeholder="이름 검색" aria-label="학생 이름 검색" maxlength="20" autocomplete="off" style="max-width:320px;margin-bottom:10px">
+      <div id="rosterUndo" role="status" hidden style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px"><span style="flex:1 1 220px"></span><button class="btn sm" type="button">되돌리기</button></div>
       <div class="tbl-wrap"><table class="sc-table" id="stTable"></table></div>
-      <p class="hint adm" style="margin:8px 0 0">표에서 멘토와 등원일을 바로 바꿀 수 있어요. 등원일이 있으면 첫 주 목표 시간을 나온 날만큼만 계산하고, 비어 있으면 원래 다니던 학생으로 봅니다. 멘토 한 명이 월·수·금 하루 10~15명을 상담하니 멘토당 30~45명이 적당해요.</p>
+      <p class="hint adm" style="margin:8px 0 0">표에서 멘토·반·등원일을 바로 바꿀 수 있어요. 멘토링을 그만두는 학생은 [멘토 안 함]을 누르면 멘토가 빠지고 일반 관리반이 돼요. 등원일이 있으면 첫 주 목표 시간을 나온 날만큼만 계산하고, 비어 있으면 원래 다니던 학생으로 봅니다. 멘토 한 명이 월·수·금 하루 10~15명을 상담하니 멘토당 30~45명이 적당해요.</p>
     </div>
   </div>
 
@@ -1452,11 +1454,25 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
     const km=$('#stMentor').value;$('#stMentor').innerHTML='<option value="">멘토 미배정</option>'+MT.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');$('#stMentor').value=km;
     $('#mtList').innerHTML=MT.length?MT.map(m=>`<li><span><b>${esc(m.name)}</b> <span class="hint">담당 ${ST.filter(s=>s.mentorId===m.id).length}명</span></span><button class="btn danger sm" type="button" data-del="${m.id}">삭제</button></li>`).join(''):'<li class="hint">아직 멘토가 없어요. 위에서 추가하세요.</li>';
     filterBar($('#rosterFilter'),rosterF,f=>{rosterF=f;renderRoster()});
-    const rows=filtered(rosterF);
+    const q=$('#rosterQ').value.replace(/\s/g,''),mine=window.__mcMine&&window.__mcMine.isMentor(),off=mine?' disabled':'';
+    const rows=q?stSorted().filter(s=>s.name.replace(/\s/g,'').includes(q)):filtered(rosterF);
     if(!rows.length){$('#stTable').innerHTML='<tr><td style="text-align:left;font-weight:500;color:var(--muted)">학생이 없어요.</td></tr>';return}
     const opt=cur=>'<option value="">미배정</option>'+MT.map(m=>`<option value="${m.id}"${m.id===cur?' selected':''}>${esc(m.name)}</option>`).join('');
-    $('#stTable').innerHTML='<thead><tr><th>이름</th><th>학교·학년</th><th>구분</th><th>반</th><th>등원일</th><th>멘토</th><th></th></tr></thead><tbody>'+rows.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.school||'')}</td><td>${s.member?'원생':'<span class="hint">비원생</span>'}</td><td>${s.cls==='general'?'일반':'멘토링'}</td><td><input type="date" data-start="${s.id}" value="${esc(s.start||'')}" aria-label="${esc(s.name)} 등원일" style="width:auto;padding:5px 8px;font-size:13px">${notYet(s)?' <span class="pill now">등원 예정</span>':''}</td><td><select class="sel" data-mt="${s.id}"${window.__mcMine&&window.__mcMine.isMentor()?" disabled":""} style="width:auto;padding:5px 8px;font-size:13px">${opt(s.mentorId)}</select></td><td><button class="btn danger sm adm" type="button" data-del="${s.id}">삭제</button></td></tr>`).join('')+'</tbody>'}
-  $('#stTable').addEventListener('change',async e=>{const di=e.target.closest('input[data-start]');if(di){if(await patchStu(di.dataset.start,{start:di.value}))toast('등원일을 저장했어요');return}const sel=e.target.closest('select[data-mt]');if(!sel)return;const s=ST.find(x=>x.id===sel.dataset.mt);if(s&&await patchStu(s.id,{mentorId:sel.value}))toast('멘토를 바꿨어요')});
+    $('#stTable').innerHTML='<thead><tr><th>이름</th><th>학교·학년</th><th>구분</th><th>반</th><th>등원일</th><th>멘토</th><th></th></tr></thead><tbody>'+rows.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.school||'')}</td><td>${s.member?'원생':'<span class="hint">비원생</span>'}</td><td><select class="sel" data-cls="${s.id}" aria-label="${esc(s.name)} 반"${off} style="width:auto;padding:5px 8px;font-size:13px"><option value="mentor">멘토링</option><option value="general"${s.cls==='general'?' selected':''}>일반</option></select></td><td><input type="date" data-start="${s.id}" value="${esc(s.start||'')}" aria-label="${esc(s.name)} 등원일" style="width:auto;padding:5px 8px;font-size:13px">${notYet(s)?' <span class="pill now">등원 예정</span>':''}</td><td><select class="sel" data-mt="${s.id}" aria-label="${esc(s.name)} 담당 멘토"${off} style="width:auto;padding:5px 8px;font-size:13px">${opt(s.mentorId)}</select>${s.cls==='general'?'':` <button class="btn ghost sm adm" type="button" data-quit="${s.id}">멘토 안 함</button>`}</td><td><button class="btn danger sm adm" type="button" data-del="${s.id}">삭제</button></td></tr>`).join('')+'</tbody>'}
+  /* 멘토·반 바꾸기와 직전 것 되돌리기 */
+  let UNDO=null;
+  const placeOf=x=>x.cls==='general'?'일반 관리반'+(x.mentorId?' · '+mentorName(x.mentorId):''):'멘토링반 · '+(mentorName(x.mentorId)||'멘토 미배정');
+  const sameAs=(a,b)=>a.mentorId===b.mentorId&&a.cls===b.cls;
+  function showUndo(u){UNDO=u;const el=$('#rosterUndo');el.hidden=!u;el.style.display=u?'flex':'none';if(u)el.firstElementChild.textContent=u.name+': '+placeOf(u.before)+' → '+placeOf(u.after)}
+  async function changeStu(id,p){const s=ST.find(x=>x.id===id);if(!s)return;const before=BM.assign(s,{}),after=BM.assign(s,p),name=s.name;if(sameAs(before,after))return;
+    if(await patchStu(id,after)){showUndo({id,name,before,after});toast('바꿨어요')}else renderRoster()}
+  $('#rosterUndo').querySelector('button').addEventListener('click',async()=>{const u=UNDO;if(!u)return;const s=ST.find(x=>x.id===u.id);
+    if(!s||!sameAs(BM.assign(s,{}),u.after)){showUndo(null);toast('그 뒤에 다시 바뀌어서 되돌리지 않았어요');return}
+    if(await patchStu(u.id,u.before)){showUndo(null);toast(u.name+' 학생을 되돌렸어요')}});
+  $('#rosterQ').addEventListener('input',()=>renderRoster());
+  showUndo(null);
+  $('#stTable').addEventListener('click',e=>{const b=e.target.closest('button[data-quit]');if(b)changeStu(b.dataset.quit,{cls:'general'})});
+  $('#stTable').addEventListener('change',async e=>{const di=e.target.closest('input[data-start]');if(di){if(await patchStu(di.dataset.start,{start:di.value}))toast('등원일을 저장했어요');return}const sel=e.target.closest('select[data-mt],select[data-cls]');if(sel)changeStu(sel.dataset.mt||sel.dataset.cls,sel.dataset.mt?{mentorId:sel.value}:{cls:sel.value})});
   $('#stTable').addEventListener('click',async e=>{const b=e.target.closest('button[data-del]');if(!b)return;
     if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{b.dataset.armed='';b.textContent='삭제'},3000);return}
     if(await del('students',b.dataset.del))toast('학생을 삭제했어요')});
