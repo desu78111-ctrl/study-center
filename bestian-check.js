@@ -35,6 +35,11 @@ function summary(students,checks){var o={total:students.length,done:0,half:0,des
   students.forEach(function(s){var x=c[s.id],g=s.member?o.member:o.other;g[1]++;if(x&&x.done){o.done++;g[0]++;o[x.where==='desk'?'desk':'mentor']++}else{if(x&&(x.nums||[]).length)o.half++;o.left.push(s)}});
   o.left.sort(function(a,b){return (Number(a.seat)||999)-(Number(b.seat)||999)||a.name.localeCompare(b.name,'ko')});return o}
 
+/* 자리 색: 체크한 문제가 1개에서 11개로 늘수록 진한 파란색, 글자는 더 잘 보이는 쪽 */
+function shade(k){if(!(k>=1))return {bg:'#ffffff',fg:'#10202e'};var q=(Math.min(k,MAX)-1)/(MAX-1)*2,a=q<1?[217,236,251]:[56,138,224],b=q<1?[56,138,224]:[0,48,120];if(q>=1)q-=1;var c=a.map(function(v,i){return Math.round(v+(b[i]-v)*q)});
+  var l=c.map(function(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}),L=.2126*l[0]+.7152*l[1]+.0722*l[2];
+  return {bg:'#'+c.map(function(v){return ('0'+v.toString(16)).slice(-2)}).join(''),fg:1.05/(L+.05)>=4.5?'#ffffff':'#000000'}}
+
 /* ---------- 저장소 ---------- */
 var COL='checks';
 function supa(sb){var T=function(){return sb.from('bestian_mc_docs')};
@@ -63,11 +68,11 @@ function mock(){var get=function(){return JSON.parse(localStorage.getItem(MK)||'
 var CSS='.ck{display:grid;gap:12px;font-size:14.5px;min-width:0}.ck [hidden]{display:none!important}.ck button,.ck input,.ck select{font:inherit}'
 +'.ck-bar{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}.ck-bar input,.ck-bar select{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#d8dfe5);background:var(--surface,#fff);color:inherit;width:auto}'
 +'.ck-sum{border:2px solid #0072b5;border-radius:12px;padding:10px 14px;display:flex;gap:4px 16px;flex-wrap:wrap;align-items:baseline}.ck-sum b{font-size:17px}.ck-sum big{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.ck-sum small{font-size:13px}'
-+'.ck-leg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px}.ck-leg span{display:inline-flex;gap:5px;align-items:center}.ck-leg i{width:18px;height:18px;border-radius:5px;border:1.5px solid}'
++'.ck-leg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px}.ck-leg span{display:inline-flex;gap:5px;align-items:center}.ck-leg i:not(.ck-ramp){width:18px;height:18px;border-radius:5px;border:1.5px solid}'
 +'.ck-halls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}.ck-hall{border:1px solid var(--line,#d8dfe5);border-radius:12px;padding:10px;display:grid;gap:8px;min-width:0}.ck-hall h3{margin:0;font-size:15px;display:flex;justify-content:space-between}'
 +'.ck-grid{display:grid;gap:6px}.ck-door{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line,#d8dfe5);border-radius:8px;font-size:12px;opacity:.7}'
 +'.ck-s{min-width:0;min-height:58px;border-radius:9px;border:1.5px solid;padding:4px 1px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;overflow:hidden;touch-action:manipulation}.ck-s small{font-size:11px;font-weight:700}.ck-s b{font-size:13px;white-space:nowrap;letter-spacing:-.4px}.ck-s em{font-style:normal;font-size:10.5px;font-weight:700;white-space:nowrap}'
-+'.ck .m{background:#e4f1fb;border-color:#0072b5;color:#003f66}.ck .m.on{background:#0072b5;color:#fff}.ck .o{background:#fff3d6;border-color:#b87400;color:#5a3900}.ck .o.on{background:#9a5b00;border-color:#9a5b00;color:#fff}'
++'.ck .m{border-color:#0072b5}.ck .o{border-color:#e08a00}.ck-s.m,.ck-s.o{border-width:2.5px}.ck-s.on{background:#000!important;color:#fff!important}.ck-s.m.on{border-color:#000}.ck-ramp{width:132px;height:18px;border-radius:5px;border:1px solid #0072b5}'
 +'.ck-grid .lg b{font-size:11px;letter-spacing:-.8px}'
 +'.ck .my{box-shadow:0 0 0 3px #d6006c}.ck-s.my small{white-space:nowrap}'
 +'.ck-s.e{border:1.5px dashed var(--line,#d8dfe5);color:inherit;opacity:.6;cursor:default}.ck button:focus-visible{outline:3px solid #f2c100;outline-offset:1px}'
@@ -90,7 +95,7 @@ function mount(el,o){
   if(!MY)try{MY=localStorage.getItem('bestian-ck-mentor')||''}catch(e){}
   el.classList.add('ck');
   el.innerHTML='<div class="ck-sum"></div><div class="ck-bar"><label>날짜 <input type="date" data-f="date"></label><label data-pick>멘티 표시 <select data-f="mentor"></select></label><button type="button" class="ck-pen" data-pen aria-pressed="false">단계 정하기</button></div><div class="ck-paint" hidden></div>'
-    +'<div class="ck-leg"><span><i class="m"></i>학원 다니는 학생</span><span><i class="o"></i>스터디센터만 다니는 학생</span><span data-myleg><i class="my" style="border-color:transparent"></i>★ <b data-myname></b></span><span>진한 색 ✓ = 완료</span></div><p class="ck-msg" role="status">불러오는 중…</p><div class="ck-halls"></div><div data-rest></div><details><summary></summary><div class="ck-chips" data-left style="margin-top:8px"></div></details>'
+    +'<div class="ck-leg"><span>1문제 <i class="ck-ramp" style="background:linear-gradient(90deg,'+shade(1).bg+','+shade(6).bg+','+shade(MAX).bg+')"></i> 11문제</span><span><i style="background:#000;border-color:#000"></i>완료</span><span><i style="border:3px solid #0072b5"></i>파란 테두리 학원 다니는 학생</span><span><i style="border:3px solid #e08a00"></i>주황 테두리 스터디센터만 다니는 학생</span><span data-myleg><i class="my" style="border-color:transparent"></i>★ <b data-myname></b></span></div><p class="ck-msg" role="status">불러오는 중…</p><div class="ck-halls"></div><div data-rest></div><details><summary></summary><div class="ck-chips" data-left style="margin-top:8px"></div></details>'
     +'<dialog class="ck-dlg" aria-labelledby="ck-t"><div class="ck-in"></div></dialog>';
   var q=function(s){return el.querySelector(s)},dlg=q('dialog'),msg=function(t,bad){q('.ck-msg').textContent=t;q('.ck-msg').className='ck-msg'+(bad?' bad':'')};
   q('[data-pick]').hidden=!!o.mentor;
@@ -98,8 +103,8 @@ function mount(el,o){
   function stu(sid){return ST.filter(function(x){return x.id===sid})[0]}
   function mine(s){return !!MY&&s.mentorId===MY}
   function steps(cur,attr){return '<div class="ck-steps" role="group" aria-label="단계">'+STEPS.map(function(e,i){return '<button type="button" data-k="'+attr+i+'" data-'+attr+'="'+(i+1)+'" aria-pressed="'+(cur===i+1)+'">'+(i+1)+'단계<small>1~'+e+'번'+(attr==='pick'?' · '+ST.filter(function(s){return step(s)===i+1}).length+'명':'')+'</small></button>'}).join('')+'</div>'}
-  function tile(s,n){var c=find(s.id)||{},k=(c.nums||[]).length,my=mine(s);
-    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+', '+(step(s)?step(s)+'단계':'단계 미정')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(PEN?(step(s)?step(s)+'단계':'미정'):c.done?'✓ '+(k&&!ready(c.nums,need(s))?k+'/'+need(s):k?k+'문제':'완료'):k?k+'/'+need(s):step(s)?step(s)+'단계':'미정')+'</em></button>'}
+  function tile(s,n){var c=find(s.id)||{},k=(c.nums||[]).length,my=mine(s),sh=shade(k);
+    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" style="background:'+sh.bg+';color:'+sh.fg+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+', '+(step(s)?step(s)+'단계':'단계 미정')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(PEN?(step(s)?step(s)+'단계':'미정'):c.done?'✓ '+(k&&!ready(c.nums,need(s))?k+'/'+need(s):k?k+'문제':'완료'):k?(k>=need(s)?k+'문제':k+'/'+need(s)):step(s)?step(s)+'단계':'미정')+'</em></button>'}
   function draw(){var f=q('[data-f=date]');if(f.value!==DATE)f.value=DATE;
     var sum=summary(ST,CK),m=seating(ST),me=ST.filter(mine),ms=summary(me,CK),mn=(MT.filter(function(x){return x.id===MY})[0]||{}).name||'';
     q('.ck-sum').innerHTML='<b>엔제 검사</b><big>'+sum.done+' / '+sum.total+'명 완료</big>'+(me.length?'<small><b style="color:#d6006c;font-size:14px">★ '+(o.mentor?'내':esc(mn)+' 멘토')+' 멘티 '+ms.done+' / '+ms.total+'</b></small>':'')+'<small>체크 중 '+sum.half+' · 데스크 '+sum.desk+' · 멘토 '+sum.mentor+'</small><small>학원생 '+sum.member.join('/')+' · 센터만 '+sum.other.join('/')+'</small>';
@@ -154,6 +159,6 @@ function mount(el,o){
   q('[data-f=mentor]').addEventListener('change',function(e){MY=e.target.value;try{localStorage.setItem('bestian-ck-mentor',MY)}catch(x){}draw()});
   draw();load();o.store.watch(soon);setInterval(load,20000);window.addEventListener('focus',soon)}
 
-var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,step:step,need:need,ready:ready,apply:apply,summary:summary,supa:supa,mock:mock,mount:mount};
+var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,step:step,need:need,ready:ready,shade:shade,apply:apply,summary:summary,supa:supa,mock:mock,mount:mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BCheck=api;
 })(this);
