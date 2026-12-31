@@ -1,5 +1,5 @@
 /* 엔제 검사: 데스크와 멘토 센터가 같은 좌석도에서 함께 검사하고, 기록은 한곳에 모입니다.
-   학생을 누르면 1~11번 체크 창이 뜨고, 그 학생 단계의 번호를 다 체크하면 [완료] 버튼이 나옵니다. 그 뒤 번호는 푼 학생만 체크합니다.
+   학생을 누르면 1~11번 체크 창이 뜨고, 아래 [완료]를 누르면 끝납니다. 단계 번호를 다 체크하지 않아도 완료할 수 있습니다(남은 번호는 버튼에 보임).
    단계는 students의 njeStep(1~4)에 저장합니다. 끝 번호를 바꾸려면 STEPS만 고치면 됩니다.
    학생·자리는 students, 검사 기록은 checks/{날짜}_nje_{학생} (멘토 센터 저장소 bestian_mc_docs, 로그인한 선생님만).
    시험: node --test tests/check.test.js */
@@ -23,11 +23,10 @@ function need(s){return STEPS[(step(s)||BASE)-1]}
 /* 1번부터 단계의 끝 번호까지 다 체크했는지 */
 function ready(nums,end){for(var i=1;i<=end;i++)if((nums||[]).indexOf(i)<0)return false;return true}
 /* 지금 기록 cur에 바꿀 것 ch만 얹는다: {on:[번호], off:[번호], done:true|false}. 두 곳에서 같은 학생을 체크해도 서로 지우지 않는다.
-   완료한 뒤 단계 번호를 하나라도 지우면 완료가 풀리고, 완료 전에는 완료 표시를 받지 않는다 */
-function apply(cur,who,ch){var end=who.need||STEPS[BASE-1],on=ch.on||[],off=ch.off||[],old=cur||{},nums=(old.nums||[]).filter(function(n){return off.indexOf(n)<0});
+   완료는 선생님이 누른 대로 둔다: 번호를 덜 체크했어도, 나중에 번호나 단계를 바꿔도 그대로 */
+function apply(cur,who,ch){var on=ch.on||[],off=ch.off||[],old=cur||{},nums=(old.nums||[]).filter(function(n){return off.indexOf(n)<0});
   on.forEach(function(n){if(n>=1&&n<=MAX&&nums.indexOf(n)<0)nums.push(n)});nums.sort(function(a,b){return a-b});
-  var done=!!old.done;if(ch.done===false||off.some(function(n){return n<=end}))done=false;
-  if(ch.done===true&&!done){if(!ready(nums,end))throw new Error('NEED');done=true}
+  var done=ch.done==null?!!old.done:ch.done;
   var r=Object.assign({},old,{date:who.date,kind:KIND,sid:who.sid,name:who.name,seat:who.seat,nums:nums,done:done});
   if(!old.at||done!==!!old.done||!done){r.where=who.where;r.by=who.by;r.at=who.at}return r}
 /* 취합: done 완료, half 체크 중, left 완료 안 한 학생 */
@@ -80,7 +79,7 @@ var CSS='.ck{display:grid;gap:12px;font-size:14.5px;min-width:0}.ck [hidden]{dis
 +'.ck-row{display:flex;gap:8px;flex-wrap:wrap}.ck-row button{flex:1 1 0;min-height:42px;border-radius:10px;border:1px solid var(--line,#c5ced6);background:transparent;color:inherit;font-weight:700;cursor:pointer;white-space:nowrap}'
 +'.ck-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ck-steps button{border:1.5px solid var(--line,#c5ced6);border-radius:10px;background:transparent;color:inherit;padding:7px 2px;min-height:48px;cursor:pointer;font-weight:900;line-height:1.25}.ck-steps small{display:block;font-size:12px;font-weight:500}.ck-steps button[aria-pressed=true]{background:#004f80;border-color:#004f80;color:#fff}'
 +'.ck-pen{border:1.5px solid #004f80;border-radius:10px;background:transparent;color:inherit;font-weight:700;padding:8px 14px;cursor:pointer}.ck-pen[aria-pressed=true]{background:#004f80;color:#fff}.ck-paint{border:2px dashed #004f80;border-radius:12px;padding:12px;display:grid;gap:8px;max-width:560px}.ck-paint p{margin:0;font-size:13.5px}'
-+'.ck-ok{border:0;border-radius:12px;min-height:56px;background:#177245;color:#fff;font-size:19px!important;font-weight:900;cursor:pointer}.ck-st{margin:0;text-align:center;font-weight:700}';
++'.ck-ok{border:0;border-radius:12px;min-height:56px;background:#177245;color:#fff;font-size:19px!important;font-weight:900;cursor:pointer}.ck-ok small{display:block;font-size:13px;font-weight:500}.ck-ok.part{background:transparent;color:inherit;border:2px solid #177245;padding:6px}.ck-st{margin:0;text-align:center;font-weight:700}';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function seq(a,b){var o=[];for(;a<=b;a++)o.push(a);return o}
@@ -100,7 +99,7 @@ function mount(el,o){
   function mine(s){return !!MY&&s.mentorId===MY}
   function steps(cur,attr){return '<div class="ck-steps" role="group" aria-label="단계">'+STEPS.map(function(e,i){return '<button type="button" data-k="'+attr+i+'" data-'+attr+'="'+(i+1)+'" aria-pressed="'+(cur===i+1)+'">'+(i+1)+'단계<small>1~'+e+'번'+(attr==='pick'?' · '+ST.filter(function(s){return step(s)===i+1}).length+'명':'')+'</small></button>'}).join('')+'</div>'}
   function tile(s,n){var c=find(s.id)||{},k=(c.nums||[]).length,my=mine(s);
-    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+', '+(step(s)?step(s)+'단계':'단계 미정')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(PEN?(step(s)?step(s)+'단계':'미정'):c.done?'✓ '+(k?k+'문제':'완료'):k?k+'/'+need(s):step(s)?step(s)+'단계':'미정')+'</em></button>'}
+    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+', '+(step(s)?step(s)+'단계':'단계 미정')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(PEN?(step(s)?step(s)+'단계':'미정'):c.done?'✓ '+(k&&!ready(c.nums,need(s))?k+'/'+need(s):k?k+'문제':'완료'):k?k+'/'+need(s):step(s)?step(s)+'단계':'미정')+'</em></button>'}
   function draw(){var f=q('[data-f=date]');if(f.value!==DATE)f.value=DATE;
     var sum=summary(ST,CK),m=seating(ST),me=ST.filter(mine),ms=summary(me,CK),mn=(MT.filter(function(x){return x.id===MY})[0]||{}).name||'';
     q('.ck-sum').innerHTML='<b>엔제 검사</b><big>'+sum.done+' / '+sum.total+'명 완료</big>'+(me.length?'<small><b style="color:#d6006c;font-size:14px">★ '+(o.mentor?'내':esc(mn)+' 멘토')+' 멘티 '+ms.done+' / '+ms.total+'</b></small>':'')+'<small>체크 중 '+sum.half+' · 데스크 '+sum.desk+' · 멘토 '+sum.mentor+'</small><small>학원생 '+sum.member.join('/')+' · 센터만 '+sum.other.join('/')+'</small>';
@@ -121,28 +120,24 @@ function mount(el,o){
       +'<div class="ck-nums" role="group" aria-label="푼 번호">'+seq(1,MAX).map(function(n){return '<button type="button" data-k="n'+n+'" data-n="'+n+'"'+(n>end?' class="x"':'')+' aria-pressed="'+(nums.indexOf(n)>-1)+'" aria-label="'+n+'번">'+n+'</button>'}).join('')+'</div>'
       +'<div class="ck-row"><button type="button" data-k="a1" data-all="'+end+'">1~'+end+'번 모두</button>'+(end<MAX?'<button type="button" data-k="a11" data-all="11">1~11번 모두</button>':'')+'<button type="button" data-k="a0" data-all="0">모두 지우기</button></div>'
       +(c.done?'<p class="ck-st" style="color:#177245">✓ 완료 · '+(WHERE[c.where]||'')+(c.by&&c.by!==WHERE[c.where]?' '+esc(c.by):'')+' '+hm(c.at)+'</p><div class="ck-row"><button type="button" data-k="undo" data-undo>완료 취소</button><button type="button" data-k="x2" data-close>닫기</button></div>'
-        :ok?'<button type="button" class="ck-ok" data-k="ok" data-ok>완료</button>'
-        :'<p class="ck-st">'+(left.length===end?'푼 번호를 누르세요. 1~'+end+'번을 다 체크하면 완료 버튼이 나와요.':'남은 번호 '+left.join(', ')+' · 다 체크하면 완료 버튼이 나와요.')+'</p>');
+        :'<button type="button" class="ck-ok'+(ok?'':' part')+'" data-k="ok" data-ok>완료'+(ok?'':'<small>'+(left.length===end?'번호 체크 없이 완료':'남은 번호 '+left.join(', '))+'</small>')+'</button>');
     if(key){var b=dlg.querySelector('[data-k="'+key+'"]')||dlg.querySelector('[data-ok],[data-close]');if(b)b.focus()}}
   function close(){OPEN='';if(dlg.open)dlg.close()}
   /* 오래 걸린 이전 응답이나 저장 중인 체크를 덮지 않게 거른다 */
   async function load(){if(AUTO&&!OPEN)DATE=bizDay(now());var my=++turn,d=DATE;
-    try{var r=await Promise.all([o.store.students(),o.store.checks(d),o.store.mentors()]);if(my!==turn||wait)return;ST=r[0];CK=r[1];MT=r[2].sort(function(a,b){return a.name.localeCompare(b.name,'ko')});if(!loaded){loaded=true;msg(ST.length?'학생을 누르고 푼 번호를 체크하세요. 체크는 바로 저장되고, 데스크와 멘토 화면에 같이 보여요.':'등록된 학생이 없어요.')}draw()}
+    try{var r=await Promise.all([o.store.students(),o.store.checks(d),o.store.mentors()]);if(my!==turn||wait)return;ST=r[0];CK=r[1];MT=r[2].sort(function(a,b){return a.name.localeCompare(b.name,'ko')});if(!loaded){loaded=true;msg(ST.length?'학생을 누르고 푼 번호를 체크한 다음 [완료]를 누르세요. 체크는 바로 저장되고, 데스크와 멘토 화면에 같이 보여요.':'등록된 학생이 없어요.')}draw()}
     catch(e){if(my===turn){msg('불러오지 못했어요. 인터넷을 확인해 주세요. 잠시 뒤 다시 시도해요.',true);loaded=false}}}
   function soon(){clearTimeout(timer);timer=setTimeout(load,250)}
   /* 누르면 화면에 먼저 보이고, 저장은 누른 순서대로 한다 */
-  function change(s,ch,say){var who={date:DATE,sid:s.id,name:s.name,seat:Number(s.seat)||0,need:need(s),where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()},old=find(s.id),rec;
-    try{rec=apply(old,who,ch)}catch(e){return}
+  function change(s,ch,say){var who={date:DATE,sid:s.id,name:s.name,seat:Number(s.seat)||0,where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()},old=find(s.id),rec=apply(old,who,ch);
     CK=CK.filter(function(c){return c!==old}).concat([rec]);wait++;msg('저장 중…');draw();
-    queue=queue.then(function(){return o.store.edit(who,ch)}).then(function(){if(!failed)msg(s.name+' '+say+' · 저장했어요.')},function(e){failed=true;close();
-        msg(e&&e.message==='NEED'?s.name+' 학생은 다른 곳에서 번호를 바꿔 완료하지 못했어요. 다시 확인해 주세요.':s.name+' 학생 체크를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
+    queue=queue.then(function(){return o.store.edit(who,ch)}).then(function(){if(!failed)msg(s.name+' '+say+' · 저장했어요.')},function(){failed=true;close();
+        msg(s.name+' 학생 체크를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
       .then(function(){wait--;if(!wait){failed=false;load()}})}
-  /* 오늘 이미 완료한 학생의 단계를 올려 번호가 모자라면 완료를 푼다. 지난 날짜 기록은 건드리지 않는다 */
   function setStep(s,n){if(step(s)===n)return;var next=Object.assign({},s,{njeStep:n});ST=ST.map(function(x){return x===s?next:x});wait++;msg('저장 중…');
-    var c=find(s.id);draw();
+    draw();
     queue=queue.then(function(){return o.store.setStep(s.id,n)}).then(function(){if(!failed)msg(s.name+' '+n+'단계(1~'+STEPS[n-1]+'번) · 저장했어요.')},function(){failed=true;close();msg(s.name+' 학생 단계를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
-      .then(function(){wait--;if(!wait){failed=false;load()}});
-    if(AUTO&&c&&c.done&&!ready(c.nums,STEPS[n-1]))change(next,{done:false},n+'단계로 바꿔 완료가 풀렸어요')}
+      .then(function(){wait--;if(!wait){failed=false;load()}})}
   el.addEventListener('click',function(e){if(e.target===dlg){close();return}var b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-close')){close();return}
     if(b.hasAttribute('data-pen')){PEN=PEN?0:1;draw();return}
@@ -150,7 +145,7 @@ function mount(el,o){
     if(b.dataset.sid){if(!loaded){msg('아직 불러오는 중이에요.');return}if(!stu(b.dataset.sid))return;if(PEN){setStep(stu(b.dataset.sid),PEN);return}OPEN=b.dataset.sid;sheet();dlg.showModal();return}
     var s=stu(OPEN);if(!s)return;var c=find(OPEN)||{},nums=c.nums||[];
     if(b.dataset.step){setStep(s,Number(b.dataset.step));return}
-    if(b.dataset.n){var n=Number(b.dataset.n),has=nums.indexOf(n)>-1;if(has&&c.done&&n<=need(s)&&!confirm(n+'번을 지우면 완료도 풀려요. 지울까요?'))return;change(s,has?{off:[n]}:{on:[n]},n+'번 '+(has?'지움':'체크'))}
+    if(b.dataset.n){var n=Number(b.dataset.n),has=nums.indexOf(n)>-1;change(s,has?{off:[n]}:{on:[n]},n+'번 '+(has?'지움':'체크'))}
     else if(b.dataset.all){var k=Number(b.dataset.all);if(k)change(s,{on:seq(1,k)},'1~'+k+'번 체크');else if((nums.length||c.done)&&confirm(s.name+' 학생이 체크한 번호를 모두 지울까요?'))change(s,{off:seq(1,MAX),done:false},'체크 모두 지움')}
     else if(b.hasAttribute('data-ok')){change(s,{done:true},'엔제 완료');close()}
     else if(b.hasAttribute('data-undo'))change(s,{done:false},'완료 취소')});
