@@ -1,10 +1,11 @@
 /* 엔제 검사: 데스크와 멘토 센터가 같은 좌석도에서 함께 검사하고, 기록은 한곳에 모입니다.
-   학생을 누르면 1~11번 체크 창이 뜨고, 1~8번을 다 체크하면 [완료] 버튼이 나옵니다. 9~11번은 푼 학생만 체크합니다.
+   학생을 누르면 1~11번 체크 창이 뜨고, 그 학생 단계의 번호를 다 체크하면 [완료] 버튼이 나옵니다. 그 뒤 번호는 푼 학생만 체크합니다.
+   단계는 students의 njeStep(1~4)에 저장합니다. 끝 번호를 바꾸려면 STEPS만 고치면 됩니다.
    학생·자리는 students, 검사 기록은 checks/{날짜}_nje_{학생} (멘토 센터 저장소 bestian_mc_docs, 로그인한 선생님만).
    시험: node --test tests/check.test.js */
 (function(root){
 'use strict';
-var KIND='nje',WHERE={desk:'데스크',mentor:'멘토'},NEED=8,MAX=11;
+var KIND='nje',WHERE={desk:'데스크',mentor:'멘토'},MAX=11,STEPS=[4,5,8,11],BASE=3; /* 1단계 1~4번 … 4단계 1~11번, 정하지 않은 학생은 3단계 기준 */
 var ROOMS=[
  {name:'1열람실',cols:6,rows:[[16,17,18,'',14,15],[19,20,21,'',12,13],[22,23,24,'',11,''],[25,26,27,'',9,10],[28,29,30,'',7,8],[31,32,33,'',5,6],[34,35,36,'',3,4],[37,38,'','문',2,1]]},
  {name:'2열람실',cols:6,rows:[['',52,53,'',50,51],[54,55,56,'',48,49],[57,58,59,'','',47],[60,61,62,'',45,46],[63,64,65,'',43,44],[66,67,68,'',41,42],[69,70,71,'',39,40],[72,73,74,75,'','문']]},
@@ -17,14 +18,16 @@ function docId(date,sid){return date+'_'+KIND+'_'+sid}
 /* 자리 번호 → 학생. 자리가 없거나 겹친 학생은 rest */
 function seating(students){var by={},rest=[];students.forEach(function(s){var n=Math.round(Number(s.seat));if(n>=1&&n<=99&&!by[n])by[n]=s;else rest.push(s)});
   rest.sort(function(a,b){return a.name.localeCompare(b.name,'ko')});return {by:by,rest:rest}}
-/* 1~8번을 다 체크했는지 (9~11번은 안 풀어도 된다) */
-function ready(nums){for(var i=1;i<=NEED;i++)if((nums||[]).indexOf(i)<0)return false;return true}
+function step(s){var n=Number(s&&s.njeStep);return n>=1&&n<=STEPS.length&&n%1===0?n:0}
+function need(s){return STEPS[(step(s)||BASE)-1]}
+/* 1번부터 단계의 끝 번호까지 다 체크했는지 */
+function ready(nums,end){for(var i=1;i<=end;i++)if((nums||[]).indexOf(i)<0)return false;return true}
 /* 지금 기록 cur에 바꿀 것 ch만 얹는다: {on:[번호], off:[번호], done:true|false}. 두 곳에서 같은 학생을 체크해도 서로 지우지 않는다.
-   완료한 뒤 1~8번을 하나라도 풀면 완료가 풀리고, 완료 전에는 완료 표시를 받지 않는다 */
-function apply(cur,who,ch){var on=ch.on||[],off=ch.off||[],old=cur||{},nums=(old.nums||[]).filter(function(n){return off.indexOf(n)<0});
+   완료한 뒤 단계 번호를 하나라도 지우면 완료가 풀리고, 완료 전에는 완료 표시를 받지 않는다 */
+function apply(cur,who,ch){var end=who.need||STEPS[BASE-1],on=ch.on||[],off=ch.off||[],old=cur||{},nums=(old.nums||[]).filter(function(n){return off.indexOf(n)<0});
   on.forEach(function(n){if(n>=1&&n<=MAX&&nums.indexOf(n)<0)nums.push(n)});nums.sort(function(a,b){return a-b});
-  var done=!!old.done;if(ch.done===false||off.some(function(n){return n<=NEED}))done=false;
-  if(ch.done===true&&!done){if(!ready(nums))throw new Error('NEED');done=true}
+  var done=!!old.done;if(ch.done===false||off.some(function(n){return n<=end}))done=false;
+  if(ch.done===true&&!done){if(!ready(nums,end))throw new Error('NEED');done=true}
   var r=Object.assign({},old,{date:who.date,kind:KIND,sid:who.sid,name:who.name,seat:who.seat,nums:nums,done:done});
   if(!old.at||done!==!!old.done||!done){r.where=who.where;r.by=who.by;r.at=who.at}return r}
 /* 취합: done 완료, half 체크 중, left 완료 안 한 학생 */
@@ -46,11 +49,15 @@ function supa(sb){var T=function(){return sb.from('bestian_mc_docs')};
       if(!g.data){var a=await T().insert({col:COL,id:id,data:rec});if(!a.error)return rec;if(a.error.code!=='23505')throw a.error;continue}
       var u=await T().update({data:rec}).eq('col',COL).eq('id',id).eq('updated_at',g.data.updated_at).select('id');if(u.error)throw u.error;if(u.data.length)return rec}
     throw new Error('BUSY')},
+  setStep:async function(sid,n){for(var i=0;i<6;i++){var g=await T().select('data,updated_at').eq('col','students').eq('id',sid).maybeSingle();if(g.error)throw g.error;if(!g.data)throw new Error('NO_STUDENT');
+      var u=await T().update({data:Object.assign({},g.data.data,{njeStep:n})}).eq('col','students').eq('id',sid).eq('updated_at',g.data.updated_at).select('id');if(u.error)throw u.error;if(u.data.length)return}
+    throw new Error('BUSY')},
   watch:function(fn){sb.channel('bestian-check-'+Math.random().toString(36).slice(2)).on('postgres_changes',{event:'*',schema:'public',table:'bestian_mc_docs'},fn).subscribe()}}}
 var MK='bestian_mc_mock';
 function mock(){var get=function(){return JSON.parse(localStorage.getItem(MK)||'{}')},vals=function(o){return Object.keys(o||{}).map(function(k){return Object.assign({},o[k],{id:k})})},named=function(c){return vals(get()[c]).filter(function(s){return s.name})};
   return {students:async function(){return named('students')},mentors:async function(){return named('mentors')},checks:async function(d){return vals(get()[COL]).filter(function(x){return x.date===d})},
     edit:async function(who,ch){var a=get(),id=docId(who.date,who.sid);a[COL]=a[COL]||{};a[COL][id]=apply(a[COL][id],who,ch);localStorage.setItem(MK,JSON.stringify(a));return a[COL][id]},
+    setStep:async function(sid,n){var a=get();a.students[sid].njeStep=n;localStorage.setItem(MK,JSON.stringify(a))},
     watch:function(fn){window.addEventListener('storage',fn)}}}
 
 /* ---------- 화면 ---------- */
@@ -71,6 +78,8 @@ var CSS='.ck{display:grid;gap:12px;font-size:14.5px;min-width:0}.ck [hidden]{dis
 +'.ck-in{padding:16px;display:grid;gap:12px}.ck-hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.ck-hd h3{margin:0;font-size:20px}.ck-x{border:0;background:none;color:inherit;font-size:20px!important;width:44px;height:44px;cursor:pointer}'
 +'.ck-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.ck-nums button{min-height:58px;border-radius:12px;border:2px solid #0072b5;background:transparent;color:inherit;font-size:20px;font-weight:900;cursor:pointer;touch-action:manipulation}.ck-nums button.x{border-style:dashed}.ck-nums button[aria-pressed=true]{background:#0072b5;color:#fff;border-style:solid}'
 +'.ck-row{display:flex;gap:8px;flex-wrap:wrap}.ck-row button{flex:1 1 0;min-height:42px;border-radius:10px;border:1px solid var(--line,#c5ced6);background:transparent;color:inherit;font-weight:700;cursor:pointer;white-space:nowrap}'
++'.ck-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ck-steps button{border:1.5px solid var(--line,#c5ced6);border-radius:10px;background:transparent;color:inherit;padding:7px 2px;min-height:48px;cursor:pointer;font-weight:900;line-height:1.25}.ck-steps small{display:block;font-size:12px;font-weight:500}.ck-steps button[aria-pressed=true]{background:#004f80;border-color:#004f80;color:#fff}'
++'.ck-pen{border:1.5px solid #004f80;border-radius:10px;background:transparent;color:inherit;font-weight:700;padding:8px 14px;cursor:pointer}.ck-pen[aria-pressed=true]{background:#004f80;color:#fff}.ck-paint{border:2px dashed #004f80;border-radius:12px;padding:12px;display:grid;gap:8px;max-width:560px}.ck-paint p{margin:0;font-size:13.5px}'
 +'.ck-ok{border:0;border-radius:12px;min-height:56px;background:#177245;color:#fff;font-size:19px!important;font-weight:900;cursor:pointer}.ck-st{margin:0;text-align:center;font-weight:700}';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
@@ -78,10 +87,10 @@ function seq(a,b){var o=[];for(;a<=b;a++)o.push(a);return o}
 /* o: {store, where:'desk'|'mentor', mentor:로그인한 멘토 id 또는 '', name:()=>누가, now:()=>지금(ms)} */
 function mount(el,o){
   if(!document.getElementById('ck-css')){var st=document.createElement('style');st.id='ck-css';st.textContent=CSS;document.head.appendChild(st)}
-  var now=o.now||Date.now,DATE=bizDay(now()),AUTO=true,ST=[],MT=[],CK=[],loaded=false,turn=0,timer=0,OPEN='',queue=Promise.resolve(),wait=0,failed=false,MY=o.mentor||'';
+  var now=o.now||Date.now,DATE=bizDay(now()),AUTO=true,ST=[],MT=[],CK=[],loaded=false,turn=0,timer=0,OPEN='',queue=Promise.resolve(),wait=0,failed=false,MY=o.mentor||'',PEN=0;
   if(!MY)try{MY=localStorage.getItem('bestian-ck-mentor')||''}catch(e){}
   el.classList.add('ck');
-  el.innerHTML='<div class="ck-sum"></div><div class="ck-bar"><label>날짜 <input type="date" data-f="date"></label><label data-pick>멘티 표시 <select data-f="mentor"></select></label></div>'
+  el.innerHTML='<div class="ck-sum"></div><div class="ck-bar"><label>날짜 <input type="date" data-f="date"></label><label data-pick>멘티 표시 <select data-f="mentor"></select></label><button type="button" class="ck-pen" data-pen aria-pressed="false">단계 정하기</button></div><div class="ck-paint" hidden></div>'
     +'<div class="ck-leg"><span><i class="m"></i>학원 다니는 학생</span><span><i class="o"></i>스터디센터만 다니는 학생</span><span data-myleg><i class="my" style="border-color:transparent"></i>★ <b data-myname></b></span><span>진한 색 ✓ = 완료</span></div><p class="ck-msg" role="status">불러오는 중…</p><div class="ck-halls"></div><div data-rest></div><details><summary></summary><div class="ck-chips" data-left style="margin-top:8px"></div></details>'
     +'<dialog class="ck-dlg" aria-labelledby="ck-t"><div class="ck-in"></div></dialog>';
   var q=function(s){return el.querySelector(s)},dlg=q('dialog'),msg=function(t,bad){q('.ck-msg').textContent=t;q('.ck-msg').className='ck-msg'+(bad?' bad':'')};
@@ -89,12 +98,15 @@ function mount(el,o){
   function find(sid){return CK.filter(function(c){return c.kind===KIND&&c.sid===sid})[0]}
   function stu(sid){return ST.filter(function(x){return x.id===sid})[0]}
   function mine(s){return !!MY&&s.mentorId===MY}
+  function steps(cur,attr){return '<div class="ck-steps" role="group" aria-label="단계">'+STEPS.map(function(e,i){return '<button type="button" data-k="'+attr+i+'" data-'+attr+'="'+(i+1)+'" aria-pressed="'+(cur===i+1)+'">'+(i+1)+'단계<small>1~'+e+'번'+(attr==='pick'?' · '+ST.filter(function(s){return step(s)===i+1}).length+'명':'')+'</small></button>'}).join('')+'</div>'}
   function tile(s,n){var c=find(s.id)||{},k=(c.nums||[]).length,my=mine(s);
-    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(c.done?'✓ '+(k?k+'문제':'완료'):k?k+'문제':'&nbsp;')+'</em></button>'}
+    return '<button type="button" class="ck-s '+(s.member?'m':'o')+(c.done?' on':'')+(my?' my':'')+(s.name.length>3?' lg':'')+'" data-sid="'+esc(s.id)+'" aria-label="'+(n?n+'번 ':'')+esc(s.name)+(my?', 내 멘티':'')+', 엔제 '+(c.done?'완료':k?k+'문제 체크':'검사 전')+', '+(step(s)?step(s)+'단계':'단계 미정')+'"><small>'+(my?'★':'')+(n||'')+'</small><b>'+esc(s.name)+'</b><em>'+(PEN?(step(s)?step(s)+'단계':'미정'):c.done?'✓ '+(k?k+'문제':'완료'):k?k+'/'+need(s):step(s)?step(s)+'단계':'미정')+'</em></button>'}
   function draw(){var f=q('[data-f=date]');if(f.value!==DATE)f.value=DATE;
     var sum=summary(ST,CK),m=seating(ST),me=ST.filter(mine),ms=summary(me,CK),mn=(MT.filter(function(x){return x.id===MY})[0]||{}).name||'';
     q('.ck-sum').innerHTML='<b>엔제 검사</b><big>'+sum.done+' / '+sum.total+'명 완료</big>'+(me.length?'<small><b style="color:#d6006c;font-size:14px">★ '+(o.mentor?'내':esc(mn)+' 멘토')+' 멘티 '+ms.done+' / '+ms.total+'</b></small>':'')+'<small>체크 중 '+sum.half+' · 데스크 '+sum.desk+' · 멘토 '+sum.mentor+'</small><small>학원생 '+sum.member.join('/')+' · 센터만 '+sum.other.join('/')+'</small>';
     var sel=q('[data-f=mentor]'),h='<option value="">표시 안 함</option>'+MT.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.name)+' 멘토</option>'}).join('');if(sel._h!==h){sel._h=h;sel.innerHTML=h}sel.value=mn?MY:'';
+    q('[data-pen]').setAttribute('aria-pressed',String(!!PEN));q('[data-pen]').textContent=PEN?'단계 정하기 끝내기':'단계 정하기';q('.ck-paint').hidden=!PEN;
+    if(PEN)q('.ck-paint').innerHTML='<p><b>단계를 고른 다음 학생을 차례로 누르세요.</b> 아직 안 정한 학생 '+ST.filter(function(s){return !step(s)}).length+'명은 '+BASE+'단계(1~'+STEPS[BASE-1]+'번) 기준으로 검사해요.</p>'+steps(PEN,'pick');
     q('[data-myleg]').hidden=!me.length;q('[data-myname]').textContent=o.mentor?'내 멘티':mn+' 멘토의 멘티';
     q('.ck-halls').innerHTML=ROOMS.map(function(r){var t=0,d=0;var cells=r.rows.map(function(row){return row.map(function(x){if(x==='')return '<div></div>';if(x==='문')return '<div class="ck-door">문</div>';var s=m.by[x];if(!s)return '<div class="ck-s e"><small>'+x+'</small></div>';t++;if((find(s.id)||{}).done)d++;return tile(s,x)}).join('')}).join('');
       return '<div class="ck-hall"><h3><span>'+r.name+'</span><span>'+d+' / '+t+'</span></h3><div class="ck-grid" style="grid-template-columns:repeat('+r.cols+',minmax(0,1fr))">'+cells+'</div></div>'}).join('');
@@ -102,14 +114,15 @@ function mount(el,o){
     q('summary').textContent='완료 안 한 학생 '+sum.left.length+'명 이름 보기';q('[data-left]').innerHTML=sum.left.map(function(s){return tile(s,Number(s.seat)||0)}).join('');
     sheet()}
   /* 번호 체크 창 */
-  function sheet(){if(!OPEN)return;var s=stu(OPEN);if(!s){close();return}var c=find(OPEN)||{},nums=c.nums||[],ok=ready(nums),left=seq(1,NEED).filter(function(n){return nums.indexOf(n)<0});
+  function sheet(){if(!OPEN)return;var s=stu(OPEN);if(!s){close();return}var c=find(OPEN)||{},nums=c.nums||[],end=need(s),ok=ready(nums,end),left=seq(1,end).filter(function(n){return nums.indexOf(n)<0});
     var act=document.activeElement,key=act&&dlg.contains(act)?act.getAttribute('data-k'):null;
     q('.ck-in').innerHTML='<div class="ck-hd"><h3 id="ck-t">'+(Number(s.seat)?Number(s.seat)+'번 ':'')+esc(s.name)+'</h3><button type="button" class="ck-x" data-k="x" data-close aria-label="닫기">✕</button></div>'
-      +'<div class="ck-nums" role="group" aria-label="푼 번호">'+seq(1,MAX).map(function(n){return '<button type="button" data-k="n'+n+'" data-n="'+n+'"'+(n>NEED?' class="x"':'')+' aria-pressed="'+(nums.indexOf(n)>-1)+'" aria-label="'+n+'번">'+n+'</button>'}).join('')+'</div>'
-      +'<div class="ck-row"><button type="button" data-k="a8" data-all="8">1~8번 모두</button><button type="button" data-k="a11" data-all="11">1~11번 모두</button><button type="button" data-k="a0" data-all="0">모두 지우기</button></div>'
+      +steps(step(s),'step')+(step(s)?'':'<p class="ck-st" style="font-size:13.5px">단계가 아직 없어 '+BASE+'단계 기준으로 검사해요.</p>')
+      +'<div class="ck-nums" role="group" aria-label="푼 번호">'+seq(1,MAX).map(function(n){return '<button type="button" data-k="n'+n+'" data-n="'+n+'"'+(n>end?' class="x"':'')+' aria-pressed="'+(nums.indexOf(n)>-1)+'" aria-label="'+n+'번">'+n+'</button>'}).join('')+'</div>'
+      +'<div class="ck-row"><button type="button" data-k="a1" data-all="'+end+'">1~'+end+'번 모두</button>'+(end<MAX?'<button type="button" data-k="a11" data-all="11">1~11번 모두</button>':'')+'<button type="button" data-k="a0" data-all="0">모두 지우기</button></div>'
       +(c.done?'<p class="ck-st" style="color:#177245">✓ 완료 · '+(WHERE[c.where]||'')+(c.by&&c.by!==WHERE[c.where]?' '+esc(c.by):'')+' '+hm(c.at)+'</p><div class="ck-row"><button type="button" data-k="undo" data-undo>완료 취소</button><button type="button" data-k="x2" data-close>닫기</button></div>'
         :ok?'<button type="button" class="ck-ok" data-k="ok" data-ok>완료</button>'
-        :'<p class="ck-st">'+(left.length===NEED?'푼 번호를 누르세요. 1~8번을 다 체크하면 완료 버튼이 나와요.':'남은 번호 '+left.join(', ')+' · 다 체크하면 완료 버튼이 나와요.')+'</p>');
+        :'<p class="ck-st">'+(left.length===end?'푼 번호를 누르세요. 1~'+end+'번을 다 체크하면 완료 버튼이 나와요.':'남은 번호 '+left.join(', ')+' · 다 체크하면 완료 버튼이 나와요.')+'</p>');
     if(key){var b=dlg.querySelector('[data-k="'+key+'"]')||dlg.querySelector('[data-ok],[data-close]');if(b)b.focus()}}
   function close(){OPEN='';if(dlg.open)dlg.close()}
   /* 오래 걸린 이전 응답이나 저장 중인 체크를 덮지 않게 거른다 */
@@ -118,17 +131,26 @@ function mount(el,o){
     catch(e){if(my===turn){msg('불러오지 못했어요. 인터넷을 확인해 주세요. 잠시 뒤 다시 시도해요.',true);loaded=false}}}
   function soon(){clearTimeout(timer);timer=setTimeout(load,250)}
   /* 누르면 화면에 먼저 보이고, 저장은 누른 순서대로 한다 */
-  function change(s,ch,say){var who={date:DATE,sid:s.id,name:s.name,seat:Number(s.seat)||0,where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()},old=find(s.id),rec;
+  function change(s,ch,say){var who={date:DATE,sid:s.id,name:s.name,seat:Number(s.seat)||0,need:need(s),where:o.where,by:String(o.name()||'').slice(0,40),at:new Date(now()).toISOString()},old=find(s.id),rec;
     try{rec=apply(old,who,ch)}catch(e){return}
     CK=CK.filter(function(c){return c!==old}).concat([rec]);wait++;msg('저장 중…');draw();
     queue=queue.then(function(){return o.store.edit(who,ch)}).then(function(){if(!failed)msg(s.name+' '+say+' · 저장했어요.')},function(e){failed=true;close();
         msg(e&&e.message==='NEED'?s.name+' 학생은 다른 곳에서 번호를 바꿔 완료하지 못했어요. 다시 확인해 주세요.':s.name+' 학생 체크를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
       .then(function(){wait--;if(!wait){failed=false;load()}})}
+  /* 오늘 이미 완료한 학생의 단계를 올려 번호가 모자라면 완료를 푼다. 지난 날짜 기록은 건드리지 않는다 */
+  function setStep(s,n){if(step(s)===n)return;var next=Object.assign({},s,{njeStep:n});ST=ST.map(function(x){return x===s?next:x});wait++;msg('저장 중…');
+    var c=find(s.id);draw();
+    queue=queue.then(function(){return o.store.setStep(s.id,n)}).then(function(){if(!failed)msg(s.name+' '+n+'단계(1~'+STEPS[n-1]+'번) · 저장했어요.')},function(){failed=true;close();msg(s.name+' 학생 단계를 저장하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',true)})
+      .then(function(){wait--;if(!wait){failed=false;load()}});
+    if(AUTO&&c&&c.done&&!ready(c.nums,STEPS[n-1]))change(next,{done:false},n+'단계로 바꿔 완료가 풀렸어요')}
   el.addEventListener('click',function(e){if(e.target===dlg){close();return}var b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-close')){close();return}
-    if(b.dataset.sid){if(!loaded){msg('아직 불러오는 중이에요.');return}if(!stu(b.dataset.sid))return;OPEN=b.dataset.sid;sheet();dlg.showModal();return}
+    if(b.hasAttribute('data-pen')){PEN=PEN?0:1;draw();return}
+    if(b.dataset.pick){PEN=Number(b.dataset.pick);draw();return}
+    if(b.dataset.sid){if(!loaded){msg('아직 불러오는 중이에요.');return}if(!stu(b.dataset.sid))return;if(PEN){setStep(stu(b.dataset.sid),PEN);return}OPEN=b.dataset.sid;sheet();dlg.showModal();return}
     var s=stu(OPEN);if(!s)return;var c=find(OPEN)||{},nums=c.nums||[];
-    if(b.dataset.n){var n=Number(b.dataset.n),has=nums.indexOf(n)>-1;if(has&&c.done&&n<=NEED&&!confirm(n+'번을 지우면 완료도 풀려요. 지울까요?'))return;change(s,has?{off:[n]}:{on:[n]},n+'번 '+(has?'지움':'체크'))}
+    if(b.dataset.step){setStep(s,Number(b.dataset.step));return}
+    if(b.dataset.n){var n=Number(b.dataset.n),has=nums.indexOf(n)>-1;if(has&&c.done&&n<=need(s)&&!confirm(n+'번을 지우면 완료도 풀려요. 지울까요?'))return;change(s,has?{off:[n]}:{on:[n]},n+'번 '+(has?'지움':'체크'))}
     else if(b.dataset.all){var k=Number(b.dataset.all);if(k)change(s,{on:seq(1,k)},'1~'+k+'번 체크');else if((nums.length||c.done)&&confirm(s.name+' 학생이 체크한 번호를 모두 지울까요?'))change(s,{off:seq(1,MAX),done:false},'체크 모두 지움')}
     else if(b.hasAttribute('data-ok')){change(s,{done:true},'엔제 완료');close()}
     else if(b.hasAttribute('data-undo'))change(s,{done:false},'완료 취소')});
@@ -137,6 +159,6 @@ function mount(el,o){
   q('[data-f=mentor]').addEventListener('change',function(e){MY=e.target.value;try{localStorage.setItem('bestian-ck-mentor',MY)}catch(x){}draw()});
   draw();load();o.store.watch(soon);setInterval(load,20000);window.addEventListener('focus',soon)}
 
-var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,ready:ready,apply:apply,summary:summary,supa:supa,mock:mock,mount:mount};
+var api={ROOMS:ROOMS,bizDay:bizDay,docId:docId,seating:seating,step:step,need:need,ready:ready,apply:apply,summary:summary,supa:supa,mock:mock,mount:mount};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BCheck=api;
 })(this);
