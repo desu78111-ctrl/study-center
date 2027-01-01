@@ -72,6 +72,7 @@
 <script src="bestian-mentoring.js?v=20261231g"></script>
 <script src="bestian-relay.js"></script>
 <script src="bestian-check.js?v=20261231f"></script>
+<script src="bestian-consult.js?v=20270102a"></script>
 <script src="bestian-update.js"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
@@ -173,7 +174,7 @@ function clone(v){return v==null?v:JSON.parse(JSON.stringify(v))}
 function err(code,message){var e=new Error(message||code);e.code=code;return e}
 function snapDoc(id,data){var d=data==null?undefined:Object.freeze(clone(data));return {id:id,exists:data!=null,data:function(){return d==null?undefined:clone(d)},metadata:{fromCache:false,hasPendingWrites:false}}}
 /* 연습 모드에서도 서버 권한과 똑같이 거른다 */
-function mockOk(col,d){if(!ME||ME.role==='admin'||['counsel','requests','weekly'].indexOf(col)<0)return true;var st=mockAll().students||{};
+function mockOk(col,d){if(!ME||ME.role==='admin'||['counsel','requests','weekly','consult','consultmock'].indexOf(col)<0)return true;var st=mockAll().students||{};
   var hit=Object.keys(st).filter(function(k){return d.sid?k===d.sid:st[k].name===d.name});return !!ME.mentor_id&&hit.length>0&&hit.every(function(k){return st[k].mentorId===ME.mentor_id})}
 async function rows(col){
   if(MOCK){var a=mockAll()[col]||{};return Object.keys(a).filter(function(k){return mockOk(col,a[k])}).map(function(k){return {id:k,data:a[k]}})}
@@ -614,6 +615,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 <nav aria-label="멘토 센터 메뉴">
   <div class="wrap">
     <a href="#mentor">상담</a>
+    <a href="#consult">상담기록부</a>
     <a href="#relay">전달 <span id="rlBadge" hidden></span></a>
     <a href="#prereg">사전 신청 명단</a>
     <a href="#sched">스케줄러 검사</a>
@@ -630,6 +632,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 <main><div class="wrap">
 
 <!-- ===== 전달: 멘토·학생에게 보내기, 받은 전달, 확인한 사람 ===== -->
+<section class="view" id="v-consult" hidden></section>
 <section class="view" id="v-relay" hidden>
 <style>
 #v-relay textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;background:var(--surface);color:var(--fg);resize:vertical;box-sizing:border-box}
@@ -1288,7 +1291,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   function fallback(text,done){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(ta);ok?done():toast('복사가 막혀 있어요. 문구를 길게 눌러 직접 복사하세요')}
 
   /* ---------- routing ---------- */
-  const views=['mentor','relay','prereg','sched','check','weekly','live','history','korean','vocab','rules'];
+  const views=['mentor','consult','relay','prereg','sched','check','weekly','live','history','korean','vocab','rules'];
   function route(){
     let h=(location.hash||'').replace('#','');if(h==='counsel'){h='mentor'}const later=f=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):setTimeout(f,0);if(h==='scores'){h='history';later(()=>window.hSub&&window.hSub('scores'))}if(h==='mscores'){h='korean';later(()=>window.kSub&&window.kSub('scores'))}const cur=views.includes(h)?h:'mentor';
     views.forEach(v=>{$('#v-'+v).hidden=v!==cur});
