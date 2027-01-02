@@ -73,6 +73,8 @@
 <script src="bestian-relay.js"></script>
 <script src="bestian-check.js?v=20261231f"></script>
 <script src="bestian-consult.js?v=20270102a"></script>
+<script src="bestian-admission.js?v=20270102a"></script>
+<script>document.addEventListener('DOMContentLoaded',function(){BAdm.start(async function(){await claude.use('db');var r=await __mcSupabase.from('bestian_private_pages').select('body').eq('id','admission').maybeSingle();if(r.error||!r.data)throw r.error||new Error('자료 없음');return r.data.body})})</script>
 <script src="bestian-update.js"></script>
 <script>
 /* 클로드 화면의 window.claude.use('db' | 'downloads' | 'sample' | 'user')를 Supabase로 대신합니다.
@@ -616,6 +618,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   <div class="wrap">
     <a href="#mentor">상담</a>
     <a href="#consult">상담기록부</a>
+    <a href="#univ">대학 찾기</a>
     <a href="#relay">전달 <span id="rlBadge" hidden></span></a>
     <a href="#prereg">사전 신청 명단</a>
     <a href="#sched">스케줄러 검사</a>
@@ -633,6 +636,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
 
 <!-- ===== 전달: 멘토·학생에게 보내기, 받은 전달, 확인한 사람 ===== -->
 <section class="view" id="v-consult" hidden></section>
+<section class="view" id="v-univ" hidden></section>
 <section class="view" id="v-relay" hidden>
 <style>
 #v-relay textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;background:var(--surface);color:var(--fg);resize:vertical;box-sizing:border-box}
@@ -1291,7 +1295,7 @@ html.sk-lock #toast{top:calc(16px + env(safe-area-inset-top,0px));bottom:auto}
   function fallback(text,done){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(ta);ok?done():toast('복사가 막혀 있어요. 문구를 길게 눌러 직접 복사하세요')}
 
   /* ---------- routing ---------- */
-  const views=['mentor','consult','relay','prereg','sched','check','weekly','live','history','korean','vocab','rules'];
+  const views=['mentor','consult','univ','relay','prereg','sched','check','weekly','live','history','korean','vocab','rules'];
   function route(){
     let h=(location.hash||'').replace('#','');if(h==='counsel'){h='mentor'}const later=f=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):setTimeout(f,0);if(h==='scores'){h='history';later(()=>window.hSub&&window.hSub('scores'))}if(h==='mscores'){h='korean';later(()=>window.kSub&&window.kSub('scores'))}const cur=views.includes(h)?h:'mentor';
     views.forEach(v=>{$('#v-'+v).hidden=v!==cur});

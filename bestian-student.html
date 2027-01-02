@@ -148,7 +148,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
   <div class="me"><div class="who" id="who" hidden></div><img src="logo.png" alt="BESTIAN"></div>
 </div></div>
 <nav aria-label="메뉴"><div class="in">
-  <a href="#planner">스케줄러</a><a href="#desk">🙋 데스크</a><a href="#relay">✉️ 전달 <span id="rlBadge" class="chip" style="background:var(--red)" hidden></span></a><a href="#history">한국사</a><a href="english-words.html">영단어</a><a href="#korean">매삼비 매삼문</a><a href="#rules">일과표·규칙</a><a href="bestian-live-seats.html">온라인 실시간</a><a href="bestian-live-seats.html#rank">순위</a><a href="#league">🏃 순공 마라톤</a>
+  <a href="#planner">스케줄러</a><a href="#desk">🙋 데스크</a><a href="#relay">✉️ 전달 <span id="rlBadge" class="chip" style="background:var(--red)" hidden></span></a><a href="#univ">🎓 대학 찾기</a><a href="#history">한국사</a><a href="english-words.html">영단어</a><a href="#korean">매삼비 매삼문</a><a href="#rules">일과표·규칙</a><a href="bestian-live-seats.html">온라인 실시간</a><a href="bestian-live-seats.html#rank">순위</a><a href="#league">🏃 순공 마라톤</a>
 </div></nav>
 
 <!-- 홈 화면 앱 설치 안내: 갤럭시는 [설치], 아이폰은 누르는 순서, 카카오톡 등 앱 안에서는 다른 브라우저로 열기. 이미 앱으로 열었으면 안 보인다 -->
@@ -230,6 +230,8 @@ main{max-width:1080px;margin:0 auto;padding:18px 16px}
   </div>
 </div></section>
 
+<section class="view" id="v-univ" hidden></section>
+
 <section class="view" id="v-history" hidden><div class="wrap">
   <div class="title"><h2>한국사 · 선사시대부터 현대까지</h2><span>1단원 시험을 풀어야 2단원이 열려요 · 채점 후 이름 넣고 [결과 복사] → 담당 선생님 카톡</span></div>
   <div class="cards" id="hGrid"></div>
@@ -303,7 +305,7 @@ function minutesOf(row,isToday){if(!row||!row.check_in_time)return 0;var ci=tMin
 
 /* ===== 상태 ===== */
 var ME=LSg('bs_student',null),SEAT=null,ROWS=[],TODAY=null,chan=null;
-var views=['planner','desk','relay','history','korean','rules','league'];
+var views=['planner','desk','relay','univ','history','korean','rules','league'];
 function route(){var h=(location.hash||'').replace('#','');var cur=views.indexOf(h)>-1?h:'planner';
   $('#v-login').hidden=!!ME;views.forEach(function(v){$('#v-'+v).hidden=!ME||v!==cur});
   document.querySelectorAll('nav a').forEach(function(a){if(a.getAttribute('href')==='#'+cur)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
@@ -464,6 +466,7 @@ boot();
 </script>
 
 <script src="bestian-relay.js"></script>
+<script src="bestian-admission.js?v=20270102a"></script>
 <!-- ===== 데스크 연결: 요청 보내기 · 깨우기 · 데스크 메시지 (모든 탭에서 동작) ===== -->
 <a id="lvPill" href="#desk" hidden></a>
 <a id="dkPill" href="#desk" hidden></a>
@@ -487,6 +490,8 @@ var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){re
 var LSg=function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},LSs=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 function fmtD(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 var OFF=0;function now(){return Date.now()+OFF}
+/* 대학 찾기: 로그인한 학생만 데스크 서버에서 자료를 받는다 */
+if(window.BAdm)BAdm.start(async function(){var m=null;try{m=JSON.parse(localStorage.getItem('bs_student'))}catch(e){}if(!m||!m.id||!ddb)return null;var r=await ddb.rpc('bestian_admission',{p_student:String(m.id),p_name:m.name||''});if(r.error)throw r.error;return r.data});
 /* 연습 모드에서만: ?mock=1&at=2026-12-28T10:00 처럼 시각을 정해 볼 수 있다 */
 if(MOCK){var AT=/[?&]at=([^&]+)/.exec(location.search);if(AT){var atMs=Date.parse(decodeURIComponent(AT[1]));if(!isNaN(atMs))OFF=atMs-Date.now()}}
 function bizToday(){var d=new Date(now());if(d.getHours()<1||(d.getHours()===1&&d.getMinutes()<10))d.setDate(d.getDate()-1);return fmtD(d)}
